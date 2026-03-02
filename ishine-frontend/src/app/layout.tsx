@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Navbar from "@/components/layout/Navbar";
+import AnnouncementBar from "@/components/layout/AnnouncementBar";
 import Footer from "@/components/layout/Footer";
 import AddToCartModal from "@/components/cart/AddToCartModal";
 import { AuthProvider } from "@/context/AuthContext";
+import AppToaster from "@/components/layout/AppToaster";
+import SarahChatbot from "@/components/layout/SarahChatbot";
+import ResponsiveMainContainer from "@/components/layout/ResponsiveMainContainer";
+
 import "./globals.css";
 
 const geistSans = Geist({
@@ -33,13 +38,17 @@ export default function RootLayout({
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased min-h-screen flex flex-col`}>
         <AuthProvider>
+          <AnnouncementBar />
           <Navbar />
           <main className="flex-grow">
-            {children}
+            <ResponsiveMainContainer>{children}</ResponsiveMainContainer>
           </main>
           <Footer />
           <AddToCartModal />
+          <AppToaster />
+          <SarahChatbot />
         </AuthProvider>
+
       </body>
     </html>
   );

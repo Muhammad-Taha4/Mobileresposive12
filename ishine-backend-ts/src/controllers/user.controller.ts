@@ -28,16 +28,45 @@ export const avatarUpload = multer({
     },
 });
 
+const USER_TIER_SETTINGS_KEY = 'user_tiers';
+
+const getUserTierMap = async (): Promise<Record<string, string>> => {
+    const setting = await prisma.sitesettings.findUnique({ where: { key: USER_TIER_SETTINGS_KEY } });
+    if (!setting?.value) return {};
+    try {
+        const parsed = JSON.parse(setting.value);
+        return typeof parsed === 'object' && parsed !== null ? parsed : {};
+    } catch {
+        return {};
+    }
+};
+
+const setUserTierMap = async (map: Record<string, string>): Promise<void> => {
+    await prisma.sitesettings.upsert({
+        where: { key: USER_TIER_SETTINGS_KEY },
+        update: { value: JSON.stringify(map) },
+        create: { key: USER_TIER_SETTINGS_KEY, value: JSON.stringify(map) },
+    });
+};
+
 export const getUsers = async (req: Request, res: Response): Promise<void> => {
     try {
-        const { role, page = '1', limit = '20' } = req.query;
-        const skip = (parseInt(page as string) - 1) * parseInt(limit as string);
-        const take = parseInt(limit as string);
+        const { role, search, page = '1', limit = '50' } = req.query;
+        const parsedPage = Math.max(1, parseInt(page as string, 10) || 1);
+        const take = Math.min(50, Math.max(1, parseInt(limit as string, 10) || 50));
+        const skip = (parsedPage - 1) * take;
 
         const where: any = {};
-        if (role) where.role = role;
+        if (role && role !== 'all') where.role = role;
+        if (search) {
+            where.OR = [
+                { name: { contains: search as string } },
+                { email: { contains: search as string } },
+                { businessName: { contains: search as string } },
+            ];
+        }
 
-        const [users, total] = await Promise.all([
+        const [users, total, tierMap] = await Promise.all([
             prisma.user.findMany({
                 where,
                 select: {
@@ -48,6 +77,8 @@ export const getUsers = async (req: Request, res: Response): Promise<void> => {
                     businessName: true,
                     phone: true,
                     status: true,
+                    isApprovedReseller: true,
+                    taxId: true,
                     createdAt: true,
                 },
                 skip,
@@ -55,12 +86,20 @@ export const getUsers = async (req: Request, res: Response): Promise<void> => {
                 orderBy: { createdAt: 'desc' },
             }),
             prisma.user.count({ where }),
+            getUserTierMap(),
         ]);
 
+        const usersWithTier = users.map((user: any) => ({
+            ...user,
+            tier: tierMap[String(user.id)] || 'Standard',
+        }));
+
         res.json({
-            users,
+            users: usersWithTier,
+            total,
+            totalPages: Math.ceil(total / take),
             pagination: {
-                page: parseInt(page as string),
+                page: parsedPage,
                 limit: take,
                 total,
                 totalPages: Math.ceil(total / take),
@@ -72,24 +111,36 @@ export const getUsers = async (req: Request, res: Response): Promise<void> => {
     }
 };
 
+
 export const updateUser = async (req: Request, res: Response): Promise<void> => {
     try {
-        const { role, status, name, businessName } = req.body;
+        const { role, status, name, businessName, tier, taxId } = req.body;
         const id = parseInt(req.params.id as string);
 
         if (isNaN(id)) { res.status(400).json({ message: 'Invalid ID' }); return; }
 
         const user = await prisma.user.update({
             where: { id },
-            data: { role, status, name, businessName },
+            data: { role, status, name, businessName, taxId },
             select: {
                 id: true,
                 email: true,
                 name: true,
                 role: true,
                 status: true,
+                taxId: true,
             }
-        });
+        }) as any;
+
+        if (tier !== undefined) {
+            const tierMap = await getUserTierMap();
+            tierMap[String(id)] = tier;
+            await setUserTierMap(tierMap);
+            user.tier = tier;
+        } else {
+            const tierMap = await getUserTierMap();
+            user.tier = tierMap[String(id)] || 'Standard';
+        }
 
         res.json({ message: 'User updated successfully', user });
     } catch (error) {

@@ -2,21 +2,14 @@
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { useCartStore } from '@/store/useCartStore';
-import { useAuthStore } from '@/store/useAuthStore';
+import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 
 export default function CheckoutPage() {
     const router = useRouter();
-    const { user } = useAuthStore();
+    const { user } = useAuth();
     const cartItems = useCartStore((state) => state.items);
-
-    useEffect(() => {
-        if (!user) {
-            toast.error("Please login to proceed to checkout");
-            router.push('/login?callback=/checkout');
-        }
-    }, [user, router]);
 
     const updateQuantity = useCartStore((state) => state.updateQuantity);
     const removeFromCart = useCartStore((state) => state.removeFromCart);
@@ -60,6 +53,15 @@ export default function CheckoutPage() {
         router.push('/order-success');
     };
 
+    const handleContinueToShipping = () => {
+        if (!user) {
+            toast.error("Please login to proceed to shipping");
+            router.push('/signup?redirect=/checkout');
+            return;
+        }
+        setCurrentStep(2);
+    };
+
     const steps = [
         { id: 1, name: 'Cart Review' },
         { id: 2, name: 'Shipping' },
@@ -76,32 +78,46 @@ export default function CheckoutPage() {
     return (
         <main className="flex-grow max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 bg-background-light min-h-screen animate-in fade-in duration-500">
             {/* Progress Stepper */}
-            <div className="mb-10 max-w-3xl mx-auto">
+            <div className="mb-12 max-w-4xl mx-auto px-4">
                 <nav aria-label="Progress">
-                    <ol className="flex items-center" role="list">
-                        {steps.map((step, index) => (
-                            <li key={step.id} className={`relative ${index !== steps.length - 1 ? 'pr-8 sm:pr-20' : ''}`}>
-                                {index !== steps.length - 1 && (
-                                    <div aria-hidden="true" className="absolute inset-0 flex items-center">
-                                        <div className={`h-0.5 w-full transition-all duration-500 ${currentStep > step.id ? 'bg-primary' : 'bg-gray-200'}`}></div>
-                                    </div>
-                                )}
-                                <button
-                                    disabled={currentStep < step.id}
-                                    onClick={() => currentStep > step.id && setCurrentStep(step.id)}
-                                    className={`relative flex h-8 w-8 items-center justify-center rounded-full transition-all duration-300 ${currentStep >= step.id
-                                        ? 'bg-primary text-white shadow-md'
-                                        : 'bg-white border-2 border-gray-200 text-gray-400'
-                                        } ${currentStep === step.id ? 'ring-4 ring-primary/20' : ''}`}
-                                >
-                                    {currentStep > step.id ? <span className="material-symbols-outlined text-sm">check</span> : <span className="text-sm font-bold">{step.id}</span>}
-                                </button>
-                                <span className={`absolute top-10 left-1/2 -translate-x-1/2 text-xs font-bold ${currentStep >= step.id ? 'text-primary' : 'text-gray-400'}`}>
-                                    {step.name}
-                                </span>
-                            </li>
-                        ))}
-                    </ol>
+                    <div className="relative">
+                        {/* Background track */}
+                        <div className="absolute top-1/2 left-0 w-full h-0.5 bg-gray-100 -translate-y-1/2 -z-10" />
+
+                        {/* Active progress bar */}
+                        <div
+                            className="absolute top-1/2 left-0 h-0.5 bg-[#2ea4d5] -translate-y-1/2 -z-10 transition-all duration-700 ease-in-out"
+                            style={{
+                                width: `${((currentStep - 1) / (steps.length - 1)) * 100}%`
+                            }}
+                        />
+
+                        <ol className="flex items-center justify-between w-full" role="list">
+                            {steps.map((step, index) => {
+                                const isActive = currentStep === step.id;
+                                const isCompleted = currentStep > step.id;
+
+                                return (
+                                    <li key={step.id} className="relative flex flex-col items-center">
+                                        <button
+                                            disabled={currentStep < step.id}
+                                            onClick={() => currentStep > step.id && setCurrentStep(step.id)}
+                                            className={`h-3 w-3 rounded-full transition-all duration-500 ease-in-out ${isActive || isCompleted
+                                                ? 'bg-[#2ea4d5] shadow-sm ring-4 ring-[#2ea4d5]/15'
+                                                : 'bg-gray-200'
+                                                }`}
+                                        />
+                                        <div className="absolute top-6 whitespace-nowrap">
+                                            <span className={`text-[10px] md:text-sm font-medium transition-colors duration-300 ${isActive || isCompleted ? 'text-slate-900 font-bold' : 'text-slate-400'
+                                                }`}>
+                                                {step.name}
+                                            </span>
+                                        </div>
+                                    </li>
+                                );
+                            })}
+                        </ol>
+                    </div>
                 </nav>
             </div>
 
@@ -152,7 +168,7 @@ export default function CheckoutPage() {
                                     ))}
                                     <div className="pt-4 flex justify-end">
                                         <button
-                                            onClick={() => setCurrentStep(2)}
+                                            onClick={handleContinueToShipping}
                                             className="bg-primary text-white font-bold py-3 px-8 rounded-lg hover:bg-primary-hover transition-colors shadow-md"
                                         >
                                             Continue to Shipping

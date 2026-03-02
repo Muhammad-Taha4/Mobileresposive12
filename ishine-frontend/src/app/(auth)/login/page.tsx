@@ -1,12 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import toast from 'react-hot-toast';
 
-export default function LoginPage() {
+function LoginContent() {
+    const searchParams = useSearchParams();
+    const redirectUrl = searchParams.get('redirect');
     const [formData, setFormData] = useState({
         email: '',
         password: '',
@@ -15,6 +17,7 @@ export default function LoginPage() {
     const [error, setError] = useState('');
     const router = useRouter();
     const { login } = useAuth();
+    const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5000').replace(/\/$/, '');
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const { name, value } = e.target;
@@ -27,11 +30,24 @@ export default function LoginPage() {
         setError('');
 
         try {
-            const response = await fetch('/api/auth/login', {
+            const REGISTER_URL = `${API_URL}/api/auth/login`;
+            console.log("Attempting login at:", REGISTER_URL);
+
+            const response = await fetch(REGISTER_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(formData),
             });
+
+            // Safety check: ensure the server sent JSON, not an HTML error page
+            const contentType = response.headers.get('content-type');
+            if (!contentType || !contentType.includes('application/json')) {
+                throw new Error(
+                    `Server returned an invalid response (HTTP ${response.status}). ` +
+                    `Expected JSON but got: ${contentType || 'unknown'}. ` +
+                    `Check that the backend is running on port 5000.`
+                );
+            }
 
             const data = await response.json();
 
@@ -41,11 +57,22 @@ export default function LoginPage() {
 
             // Update auth context
             login(data.user, data.token);
+
+            // Critical: Ensure token is in both places immediately
+            localStorage.setItem('token', data.token);
+            localStorage.setItem('user', JSON.stringify(data.user));
+            document.cookie = `token=${data.token}; path=/; max-age=86400; SameSite=Lax`;
+
             toast.success("Welcome back!");
 
-            // Redirect based on role
-            if (data.user.role === 'ADMIN' || data.user.role === 'admin') {
-                router.push('/admin');
+            // Hard redirect for Admin to bypass middleware cache
+            if (data.user.role?.toUpperCase() === 'ADMIN') {
+                window.location.href = '/admin';
+                return;
+            }
+
+            if (redirectUrl) {
+                router.push(redirectUrl);
             } else {
                 router.push('/account');
             }
@@ -182,7 +209,7 @@ export default function LoginPage() {
                                             <li className="flex items-center gap-2"><span className="material-symbols-outlined text-green-500 text-[18px]">check_circle</span> Lifetime warranty on select parts</li>
                                         </ul>
                                     </div>
-                                    <Link href="/signup" className="w-full">
+                                    <Link href={redirectUrl ? `/signup?redirect=${redirectUrl}` : '/signup'} className="w-full">
                                         <button className="w-full flex justify-center items-center gap-2 bg-white border-2 border-[#2ea4d5] text-[#2ea4d5] hover:bg-slate-50 font-bold rounded-xl h-12 transition-colors mt-4">
                                             <span>Apply for Account</span>
                                             <span className="material-symbols-outlined text-sm">assignment</span>
@@ -211,5 +238,13 @@ export default function LoginPage() {
                 </div>
             </div>
         </main>
+    );
+}
+
+export default function LoginPage() {
+    return (
+        <Suspense fallback={<div className="min-h-screen bg-slate-50 flex items-center justify-center">Loading...</div>}>
+            <LoginContent />
+        </Suspense>
     );
 }

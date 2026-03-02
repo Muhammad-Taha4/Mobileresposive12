@@ -5,7 +5,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { toast } from 'react-hot-toast';
 import { Plus, Edit2, Trash2, X, Image as ImageIcon, Link as LinkIcon, Calendar, Upload } from 'lucide-react';
 
-const API = 'http://localhost:5000';
+const API = 'http://127.0.0.1:5000';
 
 export default function BannerManagement() {
     const token = useAuthStore(state => state.token);
@@ -22,9 +22,9 @@ export default function BannerManagement() {
     const [formData, setFormData] = useState({
         title: '',
         subtitle: '',
-        link: '',
+        linkUrl: '',
         buttonText: '',
-        position: 'hero',
+        position: 1, // 1: Hero, 2: Promo 1, 3: Promo 2
         sortOrder: 0,
         isActive: true,
         startDate: '',
@@ -59,7 +59,7 @@ export default function BannerManagement() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!imageFile && !editingBanner?.image) {
+        if (!imageFile && !editingBanner?.imageUrl) {
             toast.error('Please upload a banner image');
             return;
         }
@@ -97,8 +97,8 @@ export default function BannerManagement() {
         setImageFile(null);
         setImagePreview('');
         setFormData({
-            title: '', subtitle: '', link: '', buttonText: '',
-            position: 'hero', sortOrder: 0, isActive: true, startDate: '', endDate: ''
+            title: '', subtitle: '', linkUrl: '', buttonText: '',
+            position: 1, sortOrder: 0, isActive: true, startDate: '', endDate: ''
         });
     };
 
@@ -115,14 +115,14 @@ export default function BannerManagement() {
 
     const startEditing = (banner: any) => {
         setEditingBanner(banner);
-        const imgSrc = banner.image?.startsWith('/') ? `${API}${banner.image}` : banner.image;
+        const imgSrc = banner.imageUrl?.startsWith('/') ? `${API}${banner.imageUrl}` : banner.imageUrl;
         setImagePreview(imgSrc || '');
         setFormData({
             title: banner.title || '',
             subtitle: banner.subtitle || '',
-            link: banner.link || '',
+            linkUrl: banner.linkUrl || '',
             buttonText: banner.buttonText || '',
-            position: banner.position || 'hero',
+            position: banner.position || 1,
             sortOrder: banner.sortOrder || 0,
             isActive: banner.isActive,
             startDate: banner.startDate ? new Date(banner.startDate).toISOString().split('T')[0] : '',
@@ -132,7 +132,7 @@ export default function BannerManagement() {
     };
 
     const getBannerImageSrc = (banner: any) =>
-        banner.image?.startsWith('/') ? `${API}${banner.image}` : banner.image;
+        banner.imageUrl?.startsWith('/') ? `${API}${banner.imageUrl}` : banner.imageUrl;
 
     if (loading) return (
         <div className="flex items-center justify-center py-32">
@@ -187,8 +187,8 @@ export default function BannerManagement() {
                                 onDrop={handleDrop}
                                 onClick={() => fileInputRef.current?.click()}
                                 className={`relative flex flex-col items-center justify-center gap-3 w-full rounded-2xl border-2 border-dashed cursor-pointer transition-all py-10 ${isDragging
-                                        ? 'border-[#0B4182] bg-blue-50 scale-[1.01]'
-                                        : 'border-slate-200 hover:border-[#0B4182]/50 hover:bg-slate-50/80'
+                                    ? 'border-[#0B4182] bg-blue-50 scale-[1.01]'
+                                    : 'border-slate-200 hover:border-[#0B4182]/50 hover:bg-slate-50/80'
                                     }`}
                             >
                                 {imagePreview ? (
@@ -257,8 +257,8 @@ export default function BannerManagement() {
                                     <LinkIcon size={13} /> Button Link
                                 </label>
                                 <input
-                                    type="text" value={formData.link}
-                                    onChange={(e) => setFormData({ ...formData, link: e.target.value })}
+                                    type="text" value={formData.linkUrl}
+                                    onChange={(e) => setFormData({ ...formData, linkUrl: e.target.value })}
                                     className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0B4182]/20 focus:border-[#0B4182]/40"
                                     placeholder="e.g. /shop?brand=apple"
                                 />
@@ -271,12 +271,12 @@ export default function BannerManagement() {
                                 <label className="text-sm font-bold text-slate-700">Position</label>
                                 <select
                                     value={formData.position}
-                                    onChange={(e) => setFormData({ ...formData, position: e.target.value })}
+                                    onChange={(e) => setFormData({ ...formData, position: parseInt(e.target.value) || 1 })}
                                     className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0B4182]/20 bg-white"
                                 >
-                                    <option value="hero">Hero Slider (Home Top)</option>
-                                    <option value="promo1">Promo Section 1</option>
-                                    <option value="promo2">Promo Section 2</option>
+                                    <option value={1}>Hero Slider (Home Top)</option>
+                                    <option value={2}>Promo Section 1</option>
+                                    <option value={3}>Promo Section 2</option>
                                 </select>
                             </div>
                             <div className="space-y-2">
@@ -375,14 +375,14 @@ export default function BannerManagement() {
                             <div className="flex-1 min-w-0 py-1">
                                 <div className="flex items-center gap-2.5 mb-1.5">
                                     <h3 className="text-lg font-bold text-slate-800 truncate">{banner.title}</h3>
-                                    <span className={`shrink-0 px-2 py-0.5 rounded text-[10px] uppercase font-black ${banner.position === 'hero' ? 'bg-blue-50 text-blue-600' : 'bg-orange-50 text-orange-500'
-                                        }`}>{banner.position}</span>
+                                    <span className={`shrink-0 px-2 py-0.5 rounded text-[10px] uppercase font-black ${banner.position === 1 ? 'bg-blue-50 text-blue-600' : 'bg-orange-50 text-orange-500'
+                                        }`}>{banner.position === 1 ? 'Hero' : banner.position === 2 ? 'Promo 1' : 'Promo 2'}</span>
                                     <span className={`shrink-0 px-2 py-0.5 rounded text-[10px] uppercase font-black ${banner.isActive ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-500'
                                         }`}>{banner.isActive ? 'Live' : 'Off'}</span>
                                 </div>
                                 <p className="text-sm text-slate-500 line-clamp-1 mb-2.5">{banner.subtitle || 'No subtitle'}</p>
                                 <div className="flex items-center gap-4 text-xs font-semibold text-slate-400">
-                                    <span className="flex items-center gap-1"><LinkIcon size={11} /> {banner.link || 'No link'}</span>
+                                    <span className="flex items-center gap-1"><LinkIcon size={11} /> {banner.linkUrl || 'No link'}</span>
                                     <span>Sort: {banner.sortOrder}</span>
                                 </div>
                             </div>

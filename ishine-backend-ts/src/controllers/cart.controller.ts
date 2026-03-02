@@ -17,7 +17,7 @@ export const getCart = async (req: Request, res: Response): Promise<void> => {
             return;
         }
 
-        const items = await prisma.cartItem.findMany({
+        const items = await prisma.cartitem.findMany({
             where: userId ? { userId } : { sessionId },
             include: {
                 product: {
@@ -63,19 +63,19 @@ export const addToCart = async (req: Request, res: Response): Promise<void> => {
         }
 
         // Upsert cart item
-        const existingItem = await prisma.cartItem.findFirst({
+        const existingItem = await prisma.cartitem.findFirst({
             where: userId ? { userId, productId: pid } : { sessionId, productId: pid }
         });
 
         let cartItem;
         if (existingItem) {
-            cartItem = await prisma.cartItem.update({
+            cartItem = await prisma.cartitem.update({
                 where: { id: existingItem.id },
                 data: { quantity: existingItem.quantity + quantity },
                 include: { product: true }
             });
         } else {
-            cartItem = await prisma.cartItem.create({
+            cartItem = await prisma.cartitem.create({
                 data: {
                     userId,
                     sessionId,
@@ -104,7 +104,7 @@ export const updateCart = async (req: Request, res: Response): Promise<void> => 
             return;
         }
 
-        const cartItemMatch = await prisma.cartItem.findFirst({
+        const cartItemMatch = await prisma.cartitem.findFirst({
             where: { id, ...(userId ? { userId } : { sessionId }) }
         });
 
@@ -119,7 +119,7 @@ export const updateCart = async (req: Request, res: Response): Promise<void> => 
             return;
         }
 
-        const updatedItem = await prisma.cartItem.update({
+        const updatedItem = await prisma.cartitem.update({
             where: { id },
             data: { quantity },
             include: { product: true }
@@ -142,7 +142,7 @@ export const removeFromCart = async (req: Request, res: Response): Promise<void>
             return;
         }
 
-        const existingItem = await prisma.cartItem.findFirst({
+        const existingItem = await prisma.cartitem.findFirst({
             where: { id, ...(userId ? { userId } : { sessionId }) }
         });
 
@@ -151,7 +151,7 @@ export const removeFromCart = async (req: Request, res: Response): Promise<void>
             return;
         }
 
-        await prisma.cartItem.delete({
+        await prisma.cartitem.delete({
             where: { id }
         });
 

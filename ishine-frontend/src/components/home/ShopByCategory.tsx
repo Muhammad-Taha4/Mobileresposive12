@@ -1,71 +1,117 @@
 'use client';
 
+import React, { useEffect, useState, memo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowRight } from 'lucide-react';
-import { memo } from 'react';
 
-const categories = [
-    { id: 1, name: 'iPhone Displays', slug: 'Apple', image: '/assets/B1255519-1-400x400.webp' },
-    { id: 2, name: 'Professional Tools', slug: 'Tools & Supplies', image: '/assets/6092C-Professional-Precision-70-in-1-Multifunction-Screwdriver-Set-in-lahore.webp' },
-    { id: 3, name: 'Batteries', slug: 'Batteries', image: '/assets/B1083502-1-400x400-1.webp' },
-    { id: 4, name: 'Premium Accessories', slug: 'Accessories', image: '/assets/B1288001-1-400x400-1.webp' },
-    { id: 5, name: 'Cables', slug: 'Accessories', image: '/assets/C2.webp' },
-    { id: 6, name: 'Car Chargers', slug: 'Accessories', image: '/assets/B1288001-1-400x400-1.webp' },
-    { id: 7, name: 'Power Banks', slug: 'Accessories', image: '/assets/B1083502-1-400x400-1.webp' },
-    { id: 8, name: 'Wireless Earbuds', slug: 'Accessories', image: '/assets/B1255519-1-400x400.webp' },
-];
+const API = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5000';
 
-const CategoryCard = memo(({ category }: { category: typeof categories[0] }) => (
-    <Link
-        href={`/shop?category=${category.slug}`}
-        className="flex-shrink-0 w-[200px] bg-white rounded-2xl border-2 border-gray-200 hover:border-blue-400 hover:shadow-xl transition-all duration-300 p-6 flex flex-col items-center cursor-pointer group"
-    >
-        <div className="w-24 h-24 mb-4 relative flex items-center justify-center">
-            <Image
-                src={category.image}
-                alt={category.name}
-                fill
-                className="object-contain group-hover:scale-110 transition-transform duration-300"
-            />
-        </div>
-        <h3 className="font-semibold text-gray-800 text-center text-sm">{category.name}</h3>
-        <span className="text-blue-600 text-xs font-medium mt-2 flex items-center gap-1 group-hover:gap-2 transition-all">
-            SHOP NOW <ArrowRight size={12} />
-        </span>
-    </Link>
-));
+const CategoryCard = memo(({ category }: { category: any }) => {
+    // Map category names to high-quality fallback icons if database image is missing
+    const getFallbackIcon = (name: string) => {
+        const lowerName = name.toLowerCase();
+        if (lowerName.includes('display') || lowerName.includes('screen')) return '/assets/B1255519-1-400x400.webp';
+        if (lowerName.includes('tool')) return '/assets/6092C-Professional-Precision-70-in-1-Multifunction-Screwdriver-Set-in-lahore.webp';
+        if (lowerName.includes('batter')) return '/assets/B1083502-1-400x400-1.webp';
+        if (lowerName.includes('housing') || lowerName.includes('access')) return '/assets/B1288001-1-400x400-1.webp';
+        return '/assets/B1255519-1-400x400.webp'; // Default generic icon
+    };
 
-const ShopByCategory = () => {
-    // Duplicate categories for seamless infinite loop
-    const duplicatedCategories = [...categories, ...categories, ...categories];
+    const imgSrc = (category.image && category.image.startsWith('/uploads/'))
+        ? `${API}${category.image}`
+        : (category.image || getFallbackIcon(category.name));
 
     return (
-        <section className="py-12 bg-gray-50 overflow-hidden">
+        <Link
+            href={`/shop?category=${encodeURIComponent(category.slug)}`}
+            className="w-full bg-white rounded-2xl hover:shadow-xl hover:-translate-y-1 transition-all duration-500 p-6 md:p-8 flex flex-col items-center justify-center cursor-pointer group border border-slate-100"
+        >
+            <div className="w-full h-32 md:h-40 mb-6 relative flex items-center justify-center">
+                <Image
+                    src={imgSrc}
+                    alt={category.name}
+                    fill
+                    className="object-contain group-hover:scale-110 transition-transform duration-500"
+                    unoptimized
+                />
+            </div>
+            <h3 className="font-black text-slate-800 text-center uppercase tracking-tight text-sm">{category.name}</h3>
+            <div className="mt-2 h-1 w-0 group-hover:w-12 bg-[#0B4182] transition-all duration-300 rounded-full" />
+        </Link>
+    );
+});
+
+CategoryCard.displayName = 'CategoryCard';
+
+const ShopByCategory = () => {
+    const [categories, setCategories] = useState<any[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [mounted, setMounted] = useState(false);
+
+    useEffect(() => {
+        setMounted(true);
+        const fetchCategories = async () => {
+            try {
+                const res = await fetch(`${API}/api/categories`);
+                if (res.ok) {
+                    const data = await res.json();
+                    // Show top-level categories only
+                    setCategories(data.filter((c: any) => !c.parentId && c.isActive));
+                }
+            } catch (err) {
+                console.error("Categories fetch failed", err);
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchCategories();
+    }, []);
+
+    // Default categories if none exist in DB (using original high-quality assets)
+    const defaultCategories = [
+        { id: 'd1', name: 'iPhone Displays', slug: 'Apple', image: '/assets/B1255519-1-400x400.webp' },
+        { id: 'd2', name: 'Professional Tools', slug: 'Tools & Supplies', image: '/assets/6092C-Professional-Precision-70-in-1-Multifunction-Screwdriver-Set-in-lahore.webp' },
+        { id: 'd3', name: 'Batteries', slug: 'Batteries', image: '/assets/B1083502-1-400x400-1.webp' },
+        { id: 'd4', name: 'Premium Accessories', slug: 'Accessories', image: '/assets/B1288001-1-400x400-1.webp' },
+    ];
+
+    const displayCategories = categories.length > 0 ? categories : (loading ? [] : defaultCategories);
+
+    if (!mounted || (loading && categories.length === 0)) return (
+        <section className="py-16 bg-gray-50 border-y border-slate-100 min-h-[350px]">
+            <div className="container mx-auto px-4 flex gap-6 overflow-hidden">
+                {[1, 2, 3, 4, 5].map(i => (
+                    <div key={i} className="flex-shrink-0 w-[240px] h-[300px] bg-slate-100 animate-pulse rounded-2xl" />
+                ))}
+            </div>
+        </section>
+    );
+
+    const duplicatedCategories = [...displayCategories, ...displayCategories, ...displayCategories];
+
+    return (
+        <section className="py-16 bg-gray-50 overflow-hidden border-y border-slate-100 min-h-[350px]">
             <div className="container mx-auto px-4">
-                {/* Header */}
-                <div className="flex justify-between items-start mb-8">
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-10 gap-4">
                     <div>
-                        <h2 className="text-3xl font-bold text-gray-900">Shop by Category</h2>
-                        <p className="text-gray-500 mt-1">Premium components for professional repairs and retail.</p>
+                        <h2 className="text-4xl font-black text-slate-900 tracking-tighter">Inventory Segments</h2>
+                        <p className="text-slate-500 mt-2 font-medium">Browse our state-of-the-art catalog by hardware category.</p>
                     </div>
                 </div>
 
-                {/* Scrolling Container */}
-                <div className="overflow-hidden relative">
-                    {/* Gradient Fades on edges */}
-                    <div className="absolute left-0 top-0 bottom-0 w-20 bg-gradient-to-r from-gray-50 to-transparent z-10 pointer-events-none"></div>
-                    <div className="absolute right-0 top-0 bottom-0 w-20 bg-gradient-to-l from-gray-50 to-transparent z-10 pointer-events-none"></div>
-
-                    {/* Animated Track */}
-                    <div
-                        className="flex gap-6 animate-scroll-rtl hover:[animation-play-state:paused]"
-                        style={{
-                            width: 'max-content',
-                        }}
-                    >
+                <div className="relative">
+                    {/* Desktop: Horizontal Scroll / Mobile: Stacked Grid */}
+                    <div className="hidden md:flex gap-8 animate-scroll-rtl hover:[animation-play-state:paused]" style={{ width: 'max-content' }}>
                         {duplicatedCategories.map((category, index) => (
-                            <CategoryCard key={`${category.id}-${index}`} category={category} />
+                            <CategoryCard key={`${category.id || category.slug}-${index}`} category={category} />
+                        ))}
+                    </div>
+
+                    <div className="md:hidden grid grid-cols-2 gap-4">
+                        {displayCategories.map((category) => (
+                            <div key={category.id || category.slug} className="w-full">
+                                <CategoryCard category={category} />
+                            </div>
                         ))}
                     </div>
                 </div>

@@ -1,6 +1,15 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/prisma';
 
+const parseAddress = (value: string | null): any => {
+    if (!value) return null;
+    try {
+        return JSON.parse(value);
+    } catch {
+        return value;
+    }
+};
+
 export const createOrder = async (req: Request, res: Response): Promise<void> => {
     try {
         const { items, shippingAddress, shippingMethod, paymentMethod, notes } = req.body;
@@ -14,7 +23,7 @@ export const createOrder = async (req: Request, res: Response): Promise<void> =>
         const orderItems: any[] = [];
 
         for (const item of items) {
-            const productId = parseInt(item.productId);
+            const productId = parseInt(item.productId, 10);
             const product = await prisma.product.findUnique({ where: { id: productId } });
 
             if (!product) {
@@ -30,11 +39,20 @@ export const createOrder = async (req: Request, res: Response): Promise<void> =>
             const totalPrice = unitPrice * item.quantity;
             subtotal += totalPrice;
 
+            const parsedImages = (() => {
+                try {
+                    const raw = JSON.parse(product.images);
+                    return Array.isArray(raw) ? raw : [];
+                } catch {
+                    return [];
+                }
+            })();
+
             orderItems.push({
                 productId: product.id,
                 productName: product.name,
                 productSku: product.sku,
-                productImage: Array.isArray(product.images) && product.images.length > 0 ? (product.images as any)[0] : null,
+                productImage: parsedImages[0] || null,
                 quantity: item.quantity,
                 unitPrice,
                 totalPrice,
@@ -59,15 +77,15 @@ export const createOrder = async (req: Request, res: Response): Promise<void> =>
                     tax,
                     shipping,
                     total,
-                    shippingAddress,
+                    shippingAddress: typeof shippingAddress === 'string' ? shippingAddress : JSON.stringify(shippingAddress || {}),
                     shippingMethod: shippingMethod || 'standard',
                     paymentMethod: paymentMethod || 'credit_card',
                     notes,
-                    items: {
+                    orderitem: {
                         create: orderItems,
                     },
                 },
-                include: { items: { include: { product: true } } },
+                include: { orderitem: { include: { product: true } } },
             });
 
             for (const item of orderItems) {
@@ -89,35 +107,62 @@ export const createOrder = async (req: Request, res: Response): Promise<void> =>
 
 export const getOrders = async (req: Request, res: Response): Promise<void> => {
     try {
-        const { page = '1', limit = '20', status } = req.query;
-        const take = parseInt(limit as string);
-        const skip = (parseInt(page as string) - 1) * take;
+        const { page = '1', limit = '50', status, search } = req.query;
+        const parsedPage = Math.max(1, parseInt(page as string, 10) || 1);
+        const parsedLimit = Math.min(50, Math.max(1, parseInt(limit as string, 10) || 50));
+        const skip = (parsedPage - 1) * parsedLimit;
 
         const where: any = {};
         if ((req as any).user.role !== 'admin') where.userId = (req as any).user.id;
         if (status) where.status = status;
+        if (search) {
+            const q = search as string;
+            where.OR = [
+                { orderNumber: { contains: q } },
+                { user: { name: { contains: q } } },
+                { user: { email: { contains: q } } },
+                { user: { businessName: { contains: q } } },
+            ];
+        }
 
         const [orders, totalRecords] = await Promise.all([
             prisma.order.findMany({
                 where,
                 include: {
-                    items: { include: { product: { select: { name: true, sku: true, images: true } } } },
-                    user: { select: { name: true, email: true, businessName: true } },
+                    orderitem: { include: { product: { select: { name: true, sku: true, images: true } } } },
+                    user: {
+                        select: {
+                            name: true,
+                            email: true,
+                            businessName: true,
+                            streetAddress: true,
+                            city: true,
+                            state: true,
+                            country: true,
+                            zipCode: true,
+                        },
+                    },
                 },
                 skip,
-                take,
+                take: parsedLimit,
                 orderBy: { createdAt: 'desc' },
             }),
             prisma.order.count({ where }),
         ]);
 
+        const normalized = orders.map((order: any) => ({
+            ...order,
+            items: order.orderitem,
+            shippingAddressParsed: parseAddress(order.shippingAddress),
+        }));
+
         res.json({
-            orders,
+            orders: normalized,
             pagination: {
-                page: parseInt(page as string),
-                limit: take,
+                page: parsedPage,
+                limit: parsedLimit,
                 total: totalRecords,
-                totalPages: Math.ceil(totalRecords / take),
+                totalPages: Math.ceil(totalRecords / parsedLimit),
             },
         });
     } catch (error) {
@@ -128,8 +173,11 @@ export const getOrders = async (req: Request, res: Response): Promise<void> => {
 
 export const getOrderById = async (req: Request, res: Response): Promise<void> => {
     try {
-        const id = parseInt(req.params.id as string);
-        if (isNaN(id)) { res.status(400).json({ message: 'Invalid order ID' }); return; }
+        const id = parseInt(req.params.id as string, 10);
+        if (isNaN(id)) {
+            res.status(400).json({ message: 'Invalid order ID' });
+            return;
+        }
 
         const where: any = { id };
         if ((req as any).user.role !== 'admin') where.userId = (req as any).user.id;
@@ -137,7 +185,7 @@ export const getOrderById = async (req: Request, res: Response): Promise<void> =
         const order = await prisma.order.findFirst({
             where,
             include: {
-                items: { include: { product: true } },
+                orderitem: { include: { product: true } },
                 user: { select: { name: true, email: true, businessName: true } },
             },
         });
@@ -147,7 +195,7 @@ export const getOrderById = async (req: Request, res: Response): Promise<void> =
             return;
         }
 
-        res.json(order);
+        res.json({ ...order, items: (order as any).orderitem, shippingAddressParsed: parseAddress(order.shippingAddress) });
     } catch (error) {
         console.error('GetOrderById error:', error);
         res.status(500).json({ message: 'Internal server error' });
@@ -156,14 +204,27 @@ export const getOrderById = async (req: Request, res: Response): Promise<void> =
 
 export const updateOrderStatus = async (req: Request, res: Response): Promise<void> => {
     try {
-        const id = parseInt(req.params.id as string);
+        const id = parseInt(req.params.id as string, 10);
         const { status } = req.body;
+        const allowedStatuses = ['pending', 'shipped', 'delivered'];
 
-        if (isNaN(id)) { res.status(400).json({ message: 'Invalid order ID' }); return; }
+        if (isNaN(id)) {
+            res.status(400).json({ message: 'Invalid order ID' });
+            return;
+        }
+        if (!allowedStatuses.includes(status)) {
+            res.status(400).json({ message: 'Invalid status. Allowed: pending, shipped, delivered.' });
+            return;
+        }
+
+        const now = new Date();
+        const updateData: any = { status };
+        if (status === 'shipped') updateData.shippedAt = now;
+        if (status === 'delivered') updateData.deliveredAt = now;
 
         const order = await prisma.order.update({
             where: { id },
-            data: { status },
+            data: updateData,
         });
 
         res.json({ message: `Order status updated to ${status}`, order });
@@ -185,12 +246,12 @@ export const trackOrder = async (req: Request, res: Response): Promise<void> => 
         const order = await prisma.order.findFirst({
             where: {
                 orderNumber: orderNumber as string,
-                user: { email: email as string }
+                user: { email: email as string },
             },
             include: {
                 user: { select: { name: true } },
-                items: true
-            }
+                orderitem: true,
+            },
         });
 
         if (!order) {
@@ -205,7 +266,7 @@ export const trackOrder = async (req: Request, res: Response): Promise<void> => 
             shippingMethod: order.shippingMethod,
             trackingNumber: order.trackingNumber,
             subtotal: order.subtotal,
-            total: order.total
+            total: order.total,
         });
     } catch (error) {
         console.error('TrackOrder error:', error);

@@ -13,6 +13,7 @@ export default function SidebarFilters() {
     const [minPrice, setMinPrice] = useState<string>('');
     const [maxPrice, setMaxPrice] = useState<string>('');
     const [inStockOnly, setInStockOnly] = useState(false);
+    const [specialOffers, setSpecialOffers] = useState(false);
 
     // Initialize from URL
     useEffect(() => {
@@ -27,6 +28,7 @@ export default function SidebarFilters() {
         setMinPrice(searchParams.get('minPrice') || '');
         setMaxPrice(searchParams.get('maxPrice') || '');
         setInStockOnly(searchParams.get('inStock') === 'true');
+        setSpecialOffers(searchParams.get('offers') === 'true');
     }, [searchParams]);
 
     // Apply Filter to URL
@@ -93,7 +95,7 @@ export default function SidebarFilters() {
             </div>
 
             {/* Availability Toggle */}
-            <div className="mb-6 flex items-center justify-between bg-primary/5 p-3 rounded-lg border border-primary/10">
+            <div className="mb-4 flex items-center justify-between bg-primary/5 p-3 rounded-lg border border-primary/10">
                 <span className="text-sm font-semibold text-text-main">Hide Out of Stock</span>
                 <label className="relative inline-flex items-center cursor-pointer">
                     <input
@@ -106,6 +108,23 @@ export default function SidebarFilters() {
                         }}
                     />
                     <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-primary/20 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                </label>
+            </div>
+
+            {/* Special Offers Toggle */}
+            <div className="mb-6 flex items-center justify-between bg-brand/5 p-3 rounded-lg border border-brand/10">
+                <span className="text-sm font-semibold text-brand">Special Offers</span>
+                <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                        type="checkbox"
+                        className="sr-only peer"
+                        checked={specialOffers}
+                        onChange={(e) => {
+                            setSpecialOffers(e.target.checked);
+                            applyFilter('offers', e.target.checked);
+                        }}
+                    />
+                    <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-brand/20 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand"></div>
                 </label>
             </div>
 

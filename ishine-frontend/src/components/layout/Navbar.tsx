@@ -12,19 +12,48 @@ export default function Navbar() {
     const [isSearchActive, setIsSearchActive] = useState(false);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const searchRef = useRef<HTMLDivElement>(null);
+    const [categories, setCategories] = useState<any[]>([]);
+    const [settings, setSettings] = useState<any>(null);
 
-    const navItems = [
-        { name: 'Home', href: '/', hasDropdown: false },
-        { name: 'Apple', href: '/shop?category=Apple', hasDropdown: true },
-        { name: 'Samsung', href: '/shop?category=Samsung', hasDropdown: true },
-        { name: 'Motorola', href: '/shop?category=Motorola', hasDropdown: true },
-        { name: 'Other Brands', href: '/shop?category=Other+Brands', hasDropdown: true, badge: 'NEW' },
-        { name: 'WEGA CELL', href: '/shop?category=WEGA+CELL', hasDropdown: true },
-        { name: 'NCC', href: '/shop?category=NCC', hasDropdown: false },
-        { name: 'Speakers', href: '/shop?category=Speakers', hasDropdown: false },
-        { name: 'Tools', href: '/shop?category=Tools', hasDropdown: false, badge: 'NEW' },
-        { name: 'Game Accessories', href: '/shop?category=Game+Accessories', hasDropdown: true, badge: 'NEW' }
-    ];
+    useEffect(() => {
+        const fetchNavData = async () => {
+            try {
+                const [cRes, sRes] = await Promise.all([
+                    fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5000'}/api/categories`),
+                    fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5000'}/api/settings`),
+                ]);
+                if (cRes.ok) setCategories(await cRes.json());
+                if (sRes.ok) setSettings(await sRes.json());
+            } catch (e) { console.error("Navbar sync failed", e); }
+        };
+        fetchNavData();
+    }, []);
+
+    const navItems = useMemo(() => {
+        if (categories.length > 0) {
+            return [
+                { name: 'Home', href: '/', hasDropdown: false },
+                ...categories.filter(c => !c.parentId).slice(0, 8).map(c => ({
+                    name: c.name,
+                    href: `/shop?category=${encodeURIComponent(c.name)}`,
+                    hasDropdown: true,
+                    badge: undefined
+                }))
+            ];
+        }
+        return [
+            { name: 'Home', href: '/', hasDropdown: false, badge: undefined },
+            { name: 'Apple', href: '/shop?category=Apple', hasDropdown: true, badge: undefined },
+            { name: 'Samsung', href: '/shop?category=Samsung', hasDropdown: true, badge: undefined },
+            { name: 'Motorola', href: '/shop?category=Motorola', hasDropdown: true, badge: undefined },
+            { name: 'Other Brands', href: '/shop?category=Other+Brands', hasDropdown: true, badge: 'NEW' },
+            { name: 'WEGA CELL', href: '/shop?category=WEGA+CELL', hasDropdown: true, badge: undefined },
+            { name: 'NCC', href: '/shop?category=NCC', hasDropdown: true, badge: undefined },
+            { name: 'Speakers', href: '/shop?category=Speakers', hasDropdown: true, badge: undefined },
+            { name: 'Tools', href: '/shop?category=Tools', hasDropdown: false, badge: 'NEW' },
+            { name: 'Game Accessories', href: '/shop?category=Game+Accessories', hasDropdown: true, badge: 'NEW' }
+        ];
+    }, [categories]) as any[];
 
     // Context / Zustand State
     const cartItems = useCartStore((state) => state.items);
@@ -53,6 +82,30 @@ export default function Navbar() {
     const debouncedSearchQuery = useDebounce(searchQuery, 300);
 
     const [activeMegaMenu, setActiveMegaMenu] = useState<string | null>(null);
+    const openTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const handleMouseEnter = (menuName: string) => {
+        if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+        if (openTimeoutRef.current) clearTimeout(openTimeoutRef.current);
+        openTimeoutRef.current = setTimeout(() => {
+            setActiveMegaMenu(menuName);
+        }, 500);
+    };
+
+    const handleMouseLeave = () => {
+        if (openTimeoutRef.current) clearTimeout(openTimeoutRef.current);
+        if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+        closeTimeoutRef.current = setTimeout(() => {
+            setActiveMegaMenu(null);
+        }, 200);
+    };
+
+    const handleClick = (menuName: string) => {
+        if (openTimeoutRef.current) clearTimeout(openTimeoutRef.current);
+        if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+        setActiveMegaMenu(menuName);
+    };
 
     // Filter real products from our 100-item dataset
     const filteredResults = useMemo(() => {
@@ -67,85 +120,212 @@ export default function Navbar() {
             }));
     }, [debouncedSearchQuery]);
 
+    const [appleSubcat, setAppleSubcat] = useState('iPhone');
+
+    // Apple Subcategory Data Mapping
+    const appleData: Record<string, { title: string, links: (string | { name: string, badge?: string })[] }[]> = {
+        'iPhone': [
+            { title: 'New & Featured', links: [{ name: 'iPhone 17 Pro Max', badge: 'NEW' }, 'iPhone 17 Pro', 'iPhone 16 Pro Max', 'iPhone 16'] },
+            { title: 'Legacy Models', links: ['iPhone 15 Pro', 'iPhone 14 Series', 'iPhone 13 / 13 Pro', 'iPhone 12 Series'] },
+        ],
+        'iPad': [
+            { title: 'Pro Series', links: ['iPad Pro 13"', 'iPad Pro 11"'] },
+            { title: 'Air & Mini', links: ['iPad Air 13"', 'iPad mini', 'iPad (10th Gen)'] },
+        ],
+        'Watch': [
+            { title: 'Current Models', links: ['Series 10', 'Series Ultra', 'Series 9', 'Series SE'] },
+        ],
+        'Genuine Apple Parts': [
+            { title: 'Components', links: ['Batteries', 'OLED Screens', 'Cameras', 'Taptic Engines'] }
+        ],
+        'AirPods': [
+            { title: 'Headphones', links: ['AirPods Pro 2', 'AirPods Max', 'AirPods 3rd Gen'] }
+        ]
+    };
+
+    const appleSubcategories = ['Genuine Apple Parts', 'iPhone', 'iPad', 'Watch', 'iPod', 'AirPods', 'iMac', 'MacBook Pro', 'Mac Mini', 'Mac Studio'];
+
     const appleMegaMenu = (
         <div className="flex w-full h-full min-h-[440px] animate-in fade-in slide-in-from-top-4 duration-500">
             {/* Left Sidebar */}
-            <div className="w-1/5 bg-slate-50 border-r border-slate-100 p-8 flex flex-col gap-3">
+            <div className="w-1/5 bg-slate-50 border-r border-slate-100 p-8 flex flex-col gap-2">
                 <h3 className="text-slate-400 text-[10px] font-black uppercase tracking-[0.2em] mb-4">Apple Ecosystem</h3>
-                {[
-                    'Genuine Apple Parts', 'iPhone', 'iPad', 'Watch', 'iPod',
-                    'AirPods', 'iMac', 'MacBook Pro', 'Mac Mini', 'Mac Studio'
-                ].map(item => (
-                    <Link
-                        key={item}
-                        href={`/shop?category=${item}`}
-                        className="text-[14px] font-bold text-slate-700 hover:text-brand transition-all flex items-center justify-between group/link"
-                    >
-                        {item}
-                        <span className="material-symbols-outlined text-[16px] opacity-0 -translate-x-2 group-hover/link:opacity-100 group-hover/link:translate-x-0 transition-all font-bold">chevron_right</span>
-                    </Link>
-                ))}
+                {appleSubcategories.map(item => {
+                    const isActive = appleSubcat === item;
+                    return (
+                        <div
+                            key={item}
+                            onMouseEnter={() => setAppleSubcat(item)}
+                            className={`cursor-pointer text-[14px] font-bold px-3 py-2 rounded-lg transition-all flex items-center justify-between group/link
+                            ${isActive ? 'bg-blue-50 text-brand border-l-4 border-brand' : 'text-slate-600 hover:text-brand hover:bg-slate-100 border-l-4 border-transparent'}`}
+                        >
+                            <span>{item}</span>
+                            <span className={`material-symbols-outlined text-[16px] transition-all font-bold ${isActive ? 'opacity-100' : 'opacity-0 -translate-x-2 group-hover/link:opacity-100 group-hover/link:translate-x-0'}`}>chevron_right</span>
+                        </div>
+                    );
+                })}
             </div>
 
             {/* Right Content Grid */}
-            <div className="flex-1 p-10 grid grid-cols-4 lg:grid-cols-5 gap-10 bg-white">
-                {/* iPhone Column */}
-                <div className="space-y-6">
-                    <h4 className="text-[11px] font-black text-slate-900 uppercase tracking-[0.15em] border-b border-slate-100 pb-3">iPhone</h4>
-                    <div className="flex flex-col gap-4">
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand flex items-center gap-2">
-                            iPhone 17 Pro Max
-                            <span className="bg-green-500 text-white text-[9px] px-1.5 py-0.5 rounded-sm font-black uppercase tracking-tighter">NEW</span>
-                        </Link>
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">iPhone 17 Pro</Link>
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">iPhone 16 Pro Max</Link>
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">iPhone 16</Link>
-                        <Link href="/shop" className="text-[13px] font-black text-brand hover:underline mt-2 flex items-center gap-1">
-                            View all models
-                            <span className="material-symbols-outlined text-[14px] font-bold">arrow_forward</span>
-                        </Link>
+            <div className="flex-1 p-10 grid grid-cols-2 md:grid-cols-3 gap-10 bg-white">
+                {(appleData[appleSubcat] || []).map((group, idx) => (
+                    <div className="space-y-6" key={idx}>
+                        <h4 className="text-[11px] font-black text-slate-900 uppercase tracking-[0.15em] border-b border-slate-100 pb-3">{group.title}</h4>
+                        <div className="flex flex-col gap-4">
+                            {group.links.map((link, i) => {
+                                const isObj = typeof link === 'object';
+                                const name = isObj ? link.name : link as string;
+                                const badge = isObj ? link.badge : null;
+                                return (
+                                    <Link key={i} href={`/shop?category=${encodeURIComponent(name)}`} className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors flex items-center gap-2">
+                                        {name}
+                                        {badge && <span className="bg-red-500 text-white text-[9px] px-1.5 py-0.5 rounded-sm font-black uppercase tracking-tighter">{badge}</span>}
+                                    </Link>
+                                );
+                            })}
+                            <Link href={`/shop?category=${encodeURIComponent(appleSubcat)}`} className="text-[13px] font-black text-brand hover:underline mt-2 flex items-center gap-1">
+                                View all {appleSubcat} <span className="material-symbols-outlined text-[14px] font-bold">arrow_forward</span>
+                            </Link>
+                        </div>
                     </div>
-                </div>
-
-                {/* iPad Column */}
-                <div className="space-y-6">
-                    <h4 className="text-[11px] font-black text-slate-900 uppercase tracking-[0.15em] border-b border-slate-100 pb-3">iPad</h4>
-                    <div className="flex flex-col gap-4">
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">iPad Pro 13"</Link>
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">iPad Pro 11"</Link>
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">iPad Air 13"</Link>
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">iPad mini</Link>
-                        <Link href="/shop" className="text-[13px] font-black text-brand hover:underline mt-2 flex items-center gap-1">
-                            View all models
-                            <span className="material-symbols-outlined text-[14px] font-bold">arrow_forward</span>
-                        </Link>
-                    </div>
-                </div>
-
-                {/* Watch Column */}
-                <div className="space-y-6">
-                    <h4 className="text-[11px] font-black text-slate-900 uppercase tracking-[0.15em] border-b border-slate-100 pb-3">Watch</h4>
-                    <div className="flex flex-col gap-4">
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">Series SE</Link>
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">Series Ultra</Link>
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">Series 10</Link>
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">Series 9</Link>
-                    </div>
-                </div>
-
-                {/* Accessories Column */}
-                <div className="space-y-6">
-                    <h4 className="text-[11px] font-black text-slate-900 uppercase tracking-[0.15em] border-b border-slate-100 pb-3">Essentials</h4>
-                    <div className="flex flex-col gap-4">
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">AirPods Pro 2</Link>
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">MagSafe Cases</Link>
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">Replacement Batteries</Link>
-                        <Link href="/shop" className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors">OLED Assemblies</Link>
-                    </div>
-                </div>
+                ))}
             </div>
         </div>
     );
+
+    const InteractiveMegaMenu = ({
+        brandTitle,
+        categories,
+        defaultActive
+    }: {
+        brandTitle: string,
+        categories: {
+            name: string,
+            groups: { title: string, links: (string | { name: string, badge?: string })[] }[]
+        }[],
+        defaultActive: string
+    }) => {
+        const [activeSubCat, setActiveSubCat] = useState(defaultActive);
+        const activeCategoryData = categories.find(c => c.name === activeSubCat) || categories[0] || { groups: [] };
+
+        return (
+            <div className="flex w-full h-full min-h-[440px] animate-in fade-in slide-in-from-top-4 duration-500">
+                {/* Left Sidebar */}
+                {categories.length > 0 && categories[0].name !== 'NONE' && (
+                    <div className="w-1/5 bg-slate-50 border-r border-slate-100 p-8 flex flex-col gap-2">
+                        <h3 className="text-slate-400 text-[10px] font-black uppercase tracking-[0.2em] mb-4">{brandTitle} Ecosystem</h3>
+                        {categories.map(cat => {
+                            const isActive = activeSubCat === cat.name;
+                            return (
+                                <div
+                                    key={cat.name}
+                                    onMouseEnter={() => setActiveSubCat(cat.name)}
+                                    className={`cursor-pointer text-[14px] font-bold px-3 py-2 rounded-lg transition-all flex items-center justify-between group/link
+                                    ${isActive ? 'bg-blue-50 text-brand border-l-4 border-brand' : 'text-slate-600 hover:text-brand hover:bg-slate-100 border-l-4 border-transparent'}`}
+                                >
+                                    <span>{cat.name}</span>
+                                    <span className={`material-symbols-outlined text-[16px] transition-all font-bold ${isActive ? 'opacity-100' : 'opacity-0 -translate-x-2 group-hover/link:opacity-100 group-hover/link:translate-x-0'}`}>chevron_right</span>
+                                </div>
+                            )
+                        })}
+                    </div>
+                )}
+
+                {/* Right Content Grid */}
+                <div className={`flex-1 p-10 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-10 bg-white ${categories.length === 0 || categories[0].name === 'NONE' ? 'min-h-0' : ''}`}>
+                    {activeCategoryData.groups.map((group, idx) => (
+                        <div className="space-y-6" key={idx}>
+                            <h4 className="text-[11px] font-black text-slate-900 uppercase tracking-[0.15em] border-b border-slate-100 pb-3">{group.title}</h4>
+                            <div className="flex flex-col gap-4">
+                                {group.links.map((link, i) => {
+                                    const isObj = typeof link === 'object';
+                                    const name = isObj ? link.name : link as string;
+                                    const badge = isObj ? link.badge : null;
+                                    return (
+                                        <Link key={i} href={`/shop?category=${encodeURIComponent(name)}`} className="text-[14px] font-bold text-slate-600 hover:text-brand transition-colors flex items-center gap-2">
+                                            {name}
+                                            {badge && <span className="bg-red-500 text-white text-[9px] px-1.5 py-0.5 rounded-sm font-black uppercase tracking-tighter">{badge}</span>}
+                                        </Link>
+                                    );
+                                })}
+                                <Link href={`/shop?category=${encodeURIComponent(activeSubCat !== 'NONE' ? activeSubCat : brandTitle)}`} className="text-[13px] font-black text-brand hover:underline mt-2 flex items-center gap-1">
+                                    View all <span className="material-symbols-outlined text-[14px] font-bold">arrow_forward</span>
+                                </Link>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        );
+    };
+
+    const samsungMegaMenu = <InteractiveMegaMenu
+        brandTitle="Samsung"
+        defaultActive="S Series"
+        categories={[
+            { name: 'S Series', groups: [{ title: 'Current Generation', links: ['S24 Ultra', 'S24+', 'S24', 'S23 Ultra'] }] },
+            { name: 'Z Series', groups: [{ title: 'Foldables', links: ['Z Fold 6', 'Z Flip 6', 'Z Fold 5', 'Z Flip 5'] }] },
+            { name: 'A Series', groups: [{ title: 'Budget Friendly', links: ['A54 5G', 'A34', 'A14', 'A04'] }] },
+            { name: 'Note Series', groups: [{ title: 'Legacy Note', links: ['Note 20 Ultra', 'Note 20', 'Note 10+', 'Note 10'] }] }
+        ]}
+    />;
+
+    const motorolaMegaMenu = <InteractiveMegaMenu
+        brandTitle="Motorola"
+        defaultActive="Moto 2026 Series"
+        categories={[
+            { name: 'Moto 2026 Series', groups: [{ title: '2026 Models', links: ['Moto G Play 2026'] }] },
+            { name: 'Moto 2025 Series', groups: [{ title: '2025 Models', links: [{ name: 'Moto G 5G 2025', badge: 'NEW' }, { name: 'Moto G Power 5G 2025', badge: 'NEW' }, 'Moto G Stylus 5G 2025'] }] },
+            { name: 'Moto 2024 Series', groups: [{ title: '2024 Models', links: ['Moto G Stylus 5G 2024 (XT2419)', 'Moto G Play 2024 (XT2413)', 'Moto G 5G 2024 (XT2417)'] }] },
+            { name: 'Moto 2023 Series', groups: [{ title: '2023 Models', links: ['Moto G Power 5G 2023 (XT2311-3)', 'Moto G Stylus 5G 2023 (XT2315-5)', 'Moto G 5G 2023 (XT2313-6)', 'Moto G Pure 2023', 'Moto G Play 2023 (XT2271-5)'] }] },
+            { name: 'Moto 2022 Series', groups: [{ title: '2022 Models', links: ['Moto G Stylus 4G 2022 (XT2211) / G Stylus 5G 2022 (XT2215)', 'Moto G 5G 2022 (XT2213)'] }] },
+            { name: 'Moto 2021 Series', groups: [{ title: '2021 Models', links: ['Moto G Play 2021', 'Moto G Power 2021', 'Moto G Stylus 2021'] }] }
+        ]}
+    />;
+
+    const gameMegaMenu = <InteractiveMegaMenu
+        brandTitle="Gaming"
+        defaultActive="NONE"
+        categories={[
+            { name: 'NONE', groups: [{ title: 'Consoles & Accessories', links: ['Playstation 5', 'Nintendo Switch 2', 'Nintendo Switch', 'Xbox One S', 'Xbox One X'] }] }
+        ]}
+    />;
+
+    const otherBrandsMegaMenu = <InteractiveMegaMenu
+        brandTitle="Other Brands"
+        defaultActive="TCL"
+        categories={[
+            { name: 'TCL', groups: [{ title: 'Models', links: ['TCL K32', 'TCL 50XE', 'TCL 50XL', 'TCL Stylus'] }] },
+            { name: 'OnePlus', groups: [{ title: 'Models', links: ['N300', 'N30', 'N20', 'N200', 'N100', 'N10'] }] },
+            { name: 'Google Pixel', groups: [{ title: 'Models', links: ['Pixel 9 Pro', 'Pixel 8 Pro', 'Pixel 7 Pro', 'Pixel 4A XL', 'Pixel 4 XL', 'Pixel 4A', 'Pixel 4', 'Pixel 3 XL', 'Pixel 3A'] }] },
+            { name: 'Revvl', groups: [{ title: 'Models', links: ['Revvl 4 Plus', 'Revvl 7'] }] },
+            { name: 'Nokia', groups: [{ title: 'Models', links: ['Nokia G310'] }] }
+        ]}
+    />;
+
+    const wegaCellMenu = <InteractiveMegaMenu
+        brandTitle="WEGA CELL"
+        defaultActive="NONE"
+        categories={[
+            { name: 'NONE', groups: [{ title: 'Accessories', links: ['Home Charger', 'Car Charger', 'Aux Cable', 'Ear Phone', 'Data Cable'] }] }
+        ]}
+    />;
+
+    const nccMenu = <InteractiveMegaMenu
+        brandTitle="NCC"
+        defaultActive="NONE"
+        categories={[
+            { name: 'NONE', groups: [{ title: 'Accessories', links: ['Wireless Earbuds', 'Car Chargers', 'Power Banks', 'Cables', 'Speaker'] }] }
+        ]}
+    />;
+
+    const speakersMenu = <InteractiveMegaMenu
+        brandTitle="Speakers"
+        defaultActive="NONE"
+        categories={[
+            { name: 'NONE', groups: [{ title: 'Brands', links: ['FOL Speakers', 'Dolphin Speaker’s'] }] }
+        ]}
+    />;
 
     const allCategoriesMenu = (
         <div className="p-8 grid grid-cols-2 lg:grid-cols-4 gap-6 animate-in fade-in slide-in-from-top-4 duration-500">
@@ -165,8 +345,9 @@ export default function Navbar() {
                     </div>
                     <span className="font-bold text-slate-800 group-hover:text-brand transition-colors uppercase tracking-widest text-xs">{cat.name}</span>
                 </Link>
-            ))}
-        </div>
+            ))
+            }
+        </div >
     );
 
     return (
@@ -317,8 +498,8 @@ export default function Navbar() {
                     {/* All Categories Button */}
                     <div
                         className="h-full border-r border-gray-100 relative group"
-                        onMouseEnter={() => setActiveMegaMenu('all-categories')}
-                        onMouseLeave={() => setActiveMegaMenu(null)}
+                        onMouseEnter={() => handleMouseEnter('all-categories')}
+                        onMouseLeave={handleMouseLeave}
                     >
                         <button className="h-full bg-slate-900 text-white px-6 flex items-center gap-3 font-black text-[13px] tracking-[0.1em] hover:bg-brand transition-all mr-6">
                             <span className="material-symbols-outlined text-[20px]">menu</span>
@@ -328,19 +509,23 @@ export default function Navbar() {
                     </div>
 
                     {/* Navigation Items */}
-                    <nav className="flex-1 flex flex-row items-center whitespace-nowrap overflow-x-auto no-scrollbar gap-6 h-full">
+                    <nav className="flex-1 flex flex-row items-center whitespace-nowrap overflow-visible gap-6 h-full">
                         {navItems.map((item, index) => (
                             <div
                                 key={index}
                                 className="relative flex items-center h-full group"
-                                onMouseEnter={() => item.hasDropdown && setActiveMegaMenu(item.name)}
-                                onMouseLeave={() => setActiveMegaMenu(null)}
+                                onMouseEnter={() => item.hasDropdown && handleMouseEnter(item.name)}
+                                onMouseLeave={handleMouseLeave}
                             >
-                                <Link href={item.href} className="relative flex items-center gap-1 text-[15px] font-bold text-gray-800 hover:text-[#2ea4d5] transition-colors py-2">
+                                <Link
+                                    href={item.href}
+                                    onClick={() => item.hasDropdown ? handleClick(item.name) : undefined}
+                                    className="relative flex items-center gap-1 text-[15px] font-bold text-gray-800 hover:text-[#2ea4d5] transition-colors py-2"
+                                >
                                     {item.name}
                                     {item.hasDropdown && <ChevronDown className="w-4 h-4 ml-0.5" strokeWidth={2.5} />}
                                     {item.badge && (
-                                        <span className="bg-red-500 text-white text-[10px] px-1 absolute -top-3 -right-3 rounded">
+                                        <span className="bg-red-500 text-white text-[9px] px-1 absolute -top-1.5 -right-3 rounded flex items-center justify-center min-w-[24px] h-3.5 leading-none font-bold">
                                             {item.badge}
                                         </span>
                                     )}
@@ -352,18 +537,22 @@ export default function Navbar() {
 
                 {/* Full-Width Mega Menu Panel */}
                 <div
-                    className={`absolute top-full left-0 w-full bg-white shadow-[0_15px_40px_-15px_rgba(0,0,0,0.15)] border-t border-slate-200 z-[60] transition-all duration-300 transform ${activeMegaMenu && activeMegaMenu !== 'all-categories' ? 'opacity-100 translate-y-0 visible' : 'opacity-0 -translate-y-2 invisible pointer-events-none'
+                    className={`absolute top-full left-0 w-full bg-white shadow-[0_15px_40px_-15px_rgba(0,0,0,0.15)] border-t border-slate-200 z-[60] transition-all duration-300 ease-out transform ${activeMegaMenu && activeMegaMenu !== 'all-categories' ? 'opacity-100 translate-y-0 visible' : 'opacity-0 -translate-y-2 invisible pointer-events-none'
                         }`}
-                    onMouseEnter={() => activeMegaMenu && activeMegaMenu !== 'all-categories' && setActiveMegaMenu(activeMegaMenu)}
-                    onMouseLeave={() => setActiveMegaMenu(null)}
+                    onMouseEnter={() => {
+                        if (closeTimeoutRef.current) clearTimeout(closeTimeoutRef.current);
+                        if (activeMegaMenu && activeMegaMenu !== 'all-categories') setActiveMegaMenu(activeMegaMenu);
+                    }}
+                    onMouseLeave={handleMouseLeave}
                 >
                     <div className="container mx-auto">
                         {activeMegaMenu === 'Apple' && appleMegaMenu}
                         {activeMegaMenu === 'Samsung' && samsungMegaMenu}
                         {activeMegaMenu === 'Motorola' && motorolaMegaMenu}
                         {activeMegaMenu === 'Other Brands' && otherBrandsMegaMenu}
-                        {activeMegaMenu === 'WEGA CELL' && samsungMegaMenu} {/* Using Samsung as placeholder for WEGA CELL */}
-                        {activeMegaMenu === 'Tools' && toolsMegaMenu}
+                        {activeMegaMenu === 'WEGA CELL' && wegaCellMenu}
+                        {activeMegaMenu === 'NCC' && nccMenu}
+                        {activeMegaMenu === 'Speakers' && speakersMenu}
                         {activeMegaMenu === 'Game Accessories' && gameMegaMenu}
                     </div>
                 </div>
@@ -377,8 +566,8 @@ export default function Navbar() {
                 />
             )}
 
-            {/* Mobile Side Drawer */}
-            <div className={`fixed inset-y-0 left-0 w-[280px] bg-white z-[70] shadow-2xl transform transition-transform duration-300 ease-in-out md:hidden flex flex-col ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+            {/* Mobile Side Drawer (High Performance Slide-out) */}
+            <div className={`fixed inset-y-0 left-0 w-[300px] bg-white z-[70] shadow-2xl transform transition-transform duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] md:hidden flex flex-col ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
                 <div className="p-4 border-b border-gray-100 flex items-center justify-between shadow-sm">
                     <span className="text-xl font-bold text-brand">Menu</span>
                     <button onClick={() => setIsMobileMenuOpen(false)} className="text-gray-400 hover:text-brand bg-gray-50 rounded-full p-1">
@@ -393,7 +582,7 @@ export default function Navbar() {
                             <Link key={item.name} href={item.href} onClick={() => setIsMobileMenuOpen(false)} className="flex items-center justify-between text-sm font-semibold text-gray-800 p-3 rounded-lg hover:bg-gray-50 border border-transparent hover:border-gray-100 transition-colors">
                                 <span className="flex items-center gap-2 relative mt-1">
                                     {item.name}
-                                    {item.badge && <span className="bg-red-500 text-white text-[10px] px-1 absolute -top-3 -right-6 rounded">{item.badge}</span>}
+                                    {item.badge && <span className="bg-red-500 text-white text-[9px] px-1 absolute -top-1.5 -right-6 rounded h-3.5 flex items-center justify-center font-bold">{item.badge}</span>}
                                 </span>
                                 {item.hasDropdown ? <ChevronDown className="w-4 h-4 text-gray-400" /> : <span className="material-symbols-outlined text-[18px] text-gray-400">chevron_right</span>}
                             </Link>

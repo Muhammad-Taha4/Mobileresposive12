@@ -46,7 +46,8 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
 
         req.user = { id: user.id, email: user.email, role: user.role };
         next();
-    } catch (error) {
+    } catch (error: any) {
+        console.error('AUTHENTICATION ERROR:', error.message);
         res.status(401).json({ message: 'Invalid or expired token.' });
     }
 };
@@ -56,7 +57,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
  * Must be used AFTER the `authenticate` middleware.
  */
 export const isAdmin = (req: Request, res: Response, next: NextFunction): void => {
-    if (!req.user || req.user.role !== 'admin') {
+    if (!req.user || req.user.role.toLowerCase() !== 'admin') {
         res.status(403).json({ message: 'Access denied. Admin privileges required.' });
         return;
     }

@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import dynamic from 'next/dynamic';
-import Hero from "@/components/home/Hero";
-import BrandsMarquee from "@/components/home/BrandsMarquee";
+const Hero = dynamic(() => import("@/components/home/Hero"), { ssr: false });
+const BrandsMarquee = dynamic(() => import("@/components/home/BrandsMarquee"), { ssr: false });
 import ErrorBoundary from "@/components/layout/ErrorBoundary";
+import { Suspense } from 'react';
 
 const ShopByCategory = dynamic(() => import("@/components/home/ShopByCategory"), {
   loading: () => <div className="h-40 animate-pulse bg-gray-100 rounded-xl" />
@@ -19,12 +20,16 @@ export default function Home() {
   return (
     <main className="flex min-h-screen flex-col bg-background-light">
       <ErrorBoundary>
-        <Hero />
+        <Suspense fallback={<div className="h-[400px] bg-slate-100 animate-pulse rounded-[2.5rem]" />}>
+          <Hero />
+        </Suspense>
 
         <div className="space-y-12 mt-8 md:space-y-16 md:mt-12">
           {/* Infinite Brand Marquee */}
           <ScrollReveal delay={100}>
-            <BrandsMarquee />
+            <Suspense fallback={<div className="h-20 animate-pulse bg-white" />}>
+              <BrandsMarquee />
+            </Suspense>
           </ScrollReveal>
 
           {/* Top Selling Mobile Parts */}

@@ -1,186 +1,155 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useAuthStore } from '@/store/useAuthStore';
-import { toast } from 'react-hot-toast';
-import { Search, Star, AlertCircle, Image as ImageIcon } from 'lucide-react';
-import Link from 'next/link';
+import toast from 'react-hot-toast';
+import { Star, Search, CheckCircle2, Circle } from 'lucide-react';
 
-const API = 'http://localhost:5000';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5000';
 
-export default function FeaturedProductsManager() {
-    const token = useAuthStore(state => state.token);
-    const [loading, setLoading] = useState(true);
+export default function FeaturedProductsPage() {
+    const { token } = useAuthStore();
     const [products, setProducts] = useState<any[]>([]);
-    const [searchQuery, setSearchQuery] = useState('');
+    const [isLoading, setIsLoading] = useState(true);
+    const [search, setSearch] = useState('');
+    const [isUpdating, setIsUpdating] = useState<number | null>(null);
 
-    useEffect(() => {
-        fetchProducts();
-    }, []);
-
-    const fetchProducts = async () => {
+    const fetchProducts = useCallback(async () => {
+        if (!token) return;
+        setIsLoading(true);
         try {
-            // we use limit 100 for admin view, could add real pagination later
-            const res = await fetch(`${API}/api/admin/products?limit=100`, {
+            const res = await fetch(`${API_URL}/api/admin/products?limit=100`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (res.ok) {
                 const data = await res.json();
-                setProducts(data.products || []);
+                setProducts(data.products || data);
             }
-        } catch {
-            toast.error('Failed to load products');
+        } catch (e) {
+            toast.error('Could not sync product inventory');
         } finally {
-            setLoading(false);
+            setIsLoading(false);
         }
-    };
+    }, [token]);
 
-    const toggleFeatured = async (product: any) => {
-        const newStatus = !product.isFeatured;
+    useEffect(() => { fetchProducts(); }, [fetchProducts]);
 
-        // Optimistic UI update
-        setProducts(products.map(p => p.id === product.id ? { ...p, isFeatured: newStatus } : p));
-
+    const toggleFeatured = async (productId: number, currentState: boolean) => {
+        setIsUpdating(productId);
         try {
-            const res = await fetch(`${API}/api/admin/products/${product.id}/feature`, {
-                method: 'PUT',
+            const res = await fetch(`${API_URL}/api/admin/cms/featured/${productId}`, {
+                method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${token}`
                 },
-                body: JSON.stringify({ isFeatured: newStatus })
+                body: JSON.stringify({ isFeatured: !currentState })
             });
-
             if (res.ok) {
-                toast.success(`${product.name} is now ${newStatus ? 'featured' : 'unfeatured'}`);
-            } else {
-                throw new Error('Failed');
+                toast.success(currentState ? 'Removed from Featured' : 'Pinned to Featured!');
+                setProducts(prev => prev.map(p => p.id === productId ? { ...p, isFeatured: !currentState } : p));
             }
         } catch {
-            // Revert on error
-            setProducts(products.map(p => p.id === product.id ? { ...p, isFeatured: !newStatus } : p));
-            toast.error('Failed to update product status');
+            toast.error('Sync failed');
+        } finally {
+            setIsUpdating(null);
         }
     };
 
-    const filteredProducts = products.filter(p =>
-        p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.sku?.toLowerCase().includes(searchQuery.toLowerCase())
-    );
-
     const featuredCount = products.filter(p => p.isFeatured).length;
-
-    if (loading) return (
-        <div className="flex items-center justify-center py-32">
-            <div className="animate-spin rounded-full h-8 w-8 border-2 border-[#0B4182] border-t-transparent" />
-        </div>
+    const filteredProducts = products.filter(p =>
+        p.name.toLowerCase().includes(search.toLowerCase()) ||
+        p.sku?.toLowerCase().includes(search.toLowerCase())
     );
 
     return (
-        <div className="max-w-6xl mx-auto pb-20">
-            {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
+        <div className="space-y-6 pb-20">
+            <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-slate-900">Featured Products Manager</h1>
-                    <p className="text-slate-500 text-sm mt-1">Select the products that will appear on the homepage.</p>
+                    <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
+                        <Star className="text-amber-500 fill-amber-500" size={24} />
+                        Featured Products Manager
+                    </h1>
+                    <p className="text-slate-500 mt-1 font-medium">Pin high-performance hardware to the Homepage spotlight.</p>
                 </div>
-
-                <div className="flex items-center gap-4 bg-[#0B4182]/5 px-5 py-3 rounded-xl border border-[#0B4182]/10">
-                    <div className="bg-[#0B4182]/10 p-2 rounded-lg text-[#0B4182]">
-                        <Star size={20} className="fill-[#0B4182]" />
-                    </div>
-                    <div>
-                        <p className="text-sm font-bold text-slate-900">{featuredCount} Products</p>
-                        <p className="text-xs font-semibold text-slate-500">Currently Featured</p>
-                    </div>
+                <div className="bg-amber-50 border border-amber-100 px-4 py-2 rounded-xl">
+                    <span className="text-xs font-black text-amber-700 uppercase tracking-widest">Active Pins: {featuredCount}</span>
                 </div>
             </div>
 
-            {/* Toolbox */}
-            <div className="bg-white p-2 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 mb-6">
-                <div className="relative w-full sm:w-96">
-                    <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-                    <input
-                        type="text"
-                        placeholder="Search products by name or SKU..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full pl-11 pr-4 py-3 rounded-xl border-none bg-slate-50 focus:bg-white focus:ring-2 focus:ring-[#0B4182]/20 transition-all text-sm font-medium outline-none"
-                    />
-                </div>
-
-                {featuredCount === 0 && (
-                    <div className="flex items-center gap-2 px-4 py-2 bg-amber-50 text-amber-600 rounded-xl text-sm font-bold w-full sm:w-auto">
-                        <AlertCircle size={16} /> No homepage products selected!
-                    </div>
-                )}
+            <div className="relative">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                <input
+                    type="text"
+                    placeholder="Search inventory by name or SKU..."
+                    value={search}
+                    onChange={e => setSearch(e.target.value)}
+                    className="w-full pl-12 pr-4 py-3.5 bg-white border border-slate-200 rounded-2xl focus:outline-none focus:border-[#0B4182] font-medium shadow-sm"
+                />
             </div>
 
-            {/* Table */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-                <table className="w-full text-left border-collapse">
-                    <thead>
-                        <tr className="bg-slate-50/50 border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500 font-black">
-                            <th className="p-5 font-bold">Product</th>
-                            <th className="p-5 font-bold">Category</th>
-                            <th className="p-5 font-bold">Stock</th>
-                            <th className="p-5 font-bold text-right">Featured Status</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                        {filteredProducts.length === 0 ? (
-                            <tr>
-                                <td colSpan={4} className="p-16 text-center text-slate-400">
-                                    No products found matching "{searchQuery}"
-                                </td>
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+                <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm border-separate border-spacing-0">
+                        <thead>
+                            <tr className="bg-slate-50/50 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                                <th className="px-6 py-4 border-b border-slate-100">Product Identity</th>
+                                <th className="px-6 py-4 border-b border-slate-100">Price</th>
+                                <th className="px-6 py-4 border-b border-slate-100">Stock</th>
+                                <th className="px-6 py-4 border-b border-slate-100 text-center">Featured Status</th>
                             </tr>
-                        ) : filteredProducts.map((product) => (
-                            <tr key={product.id} className="hover:bg-slate-50/50 transition-colors group">
-                                <td className="p-4">
-                                    <div className="flex items-center gap-4">
-                                        <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0">
-                                            {product.images?.[0] ? (
-                                                <img src={product.images[0]} alt={product.name} className="w-full h-full object-cover" />
+                        </thead>
+                        <tbody className="divide-y divide-slate-50">
+                            {isLoading ? (
+                                Array.from({ length: 5 }).map((_, i) => (
+                                    <tr key={i} className="animate-pulse">
+                                        <td className="px-6 py-4"><div className="h-10 w-48 bg-slate-50 rounded-lg" /></td>
+                                        <td colSpan={3} className="px-6 py-4"><div className="h-4 w-full bg-slate-50 rounded" /></td>
+                                    </tr>
+                                ))
+                            ) : filteredProducts.length === 0 ? (
+                                <tr><td colSpan={4} className="px-6 py-20 text-center text-slate-400 font-bold italic">No products matched your search.</td></tr>
+                            ) : filteredProducts.map((p) => (
+                                <tr key={p.id} className="hover:bg-slate-50/50 transition-colors group">
+                                    <td className="px-6 py-4">
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-10 h-10 bg-slate-100 rounded-lg overflow-hidden border border-slate-200 shrink-0">
+                                                {p.images?.[0] && <img src={p.images[0].startsWith('/') ? `${API_URL}${p.images[0]}` : p.images[0]} className="w-full h-full object-contain p-1" alt="" />}
+                                            </div>
+                                            <div>
+                                                <div className="font-bold text-slate-900 line-clamp-1">{p.name}</div>
+                                                <div className="text-[10px] text-slate-400 font-black uppercase tracking-widest">{p.sku}</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td className="px-6 py-4 font-mono font-black text-slate-900">${Number(p.wholesalePrice).toFixed(2)}</td>
+                                    <td className="px-6 py-4">
+                                        <span className={`font-bold text-xs ${p.stock < 10 ? 'text-red-600' : 'text-slate-600'}`}>{p.stock} Units</span>
+                                    </td>
+                                    <td className="px-6 py-4 text-center">
+                                        <button
+                                            onClick={() => toggleFeatured(p.id, !!p.isFeatured)}
+                                            disabled={isUpdating === p.id}
+                                            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl font-black text-[10px] uppercase tracking-widest transition shadow-sm ${p.isFeatured
+                                                    ? 'bg-amber-500 text-white shadow-amber-200'
+                                                    : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                                                }`}
+                                        >
+                                            {isUpdating === p.id ? (
+                                                <div className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                                            ) : p.isFeatured ? (
+                                                <CheckCircle2 size={14} />
                                             ) : (
-                                                <div className="w-full h-full flex items-center justify-center text-slate-300">
-                                                    <ImageIcon size={20} />
-                                                </div>
+                                                <Circle size={14} />
                                             )}
-                                        </div>
-                                        <div>
-                                            <p className="font-bold text-slate-800 text-sm line-clamp-1 group-hover:text-[#0B4182] transition-colors">
-                                                <Link href={`/shop/${product.id}`} target="_blank">{product.name}</Link>
-                                            </p>
-                                            <p className="text-xs text-slate-500 mt-0.5 font-medium">SKU: {product.sku}</p>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td className="p-4 text-sm text-slate-600 font-medium">
-                                    {typeof product.category === 'object' ? product.category?.name : (product.category || 'Uncategorized')}
-                                </td>
-                                <td className="p-4">
-                                    <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold ${product.stock > 10 ? 'bg-emerald-50 text-emerald-600' :
-                                        product.stock > 0 ? 'bg-amber-50 text-amber-600' :
-                                            'bg-red-50 text-red-600'
-                                        }`}>
-                                        {product.stock} in stock
-                                    </span>
-                                </td>
-                                <td className="p-4 text-right">
-                                    <label className="relative inline-flex items-center cursor-pointer justify-end ml-auto">
-                                        <input
-                                            type="checkbox"
-                                            checked={product.isFeatured}
-                                            onChange={() => toggleFeatured(product)}
-                                            className="sr-only peer"
-                                        />
-                                        <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#0B4182]"></div>
-                                    </label>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+                                            {p.isFeatured ? 'Featured' : 'Pin to Home'}
+                                        </button>
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     );

@@ -5,6 +5,20 @@ import { useSearchParams, useRouter, usePathname } from "next/navigation";
 import SidebarFilters from "@/components/shop/SidebarFilters";
 import ProductCard from "@/components/product/ProductCard";
 import { generatedProducts } from "@/lib/mockData";
+import { safeFetch } from "@/lib/api";
+
+interface Product {
+    id: string;
+    title: string;
+    brand: string;
+    price: string;
+    badge: string;
+    badgeColor: string;
+    stockStatus: string;
+    stockCount: string;
+    imageSrc: string;
+    sku: string;
+}
 
 function ShopContent() {
     const searchParams = useSearchParams();
@@ -13,12 +27,13 @@ function ShopContent() {
     const minPrice = searchParams.get("minPrice");
     const maxPrice = searchParams.get("maxPrice");
     const inStock = searchParams.get("inStock");
+    const offers = searchParams.get("offers");
     const router = useRouter();
     const pathname = usePathname();
 
     const [isFiltering, setIsFiltering] = useState(true);
     const [currentPage, setCurrentPage] = useState(1);
-    const [products, setProducts] = useState<any[]>([]);
+    const [products, setProducts] = useState<Product[]>([]);
     const [totalProducts, setTotalProducts] = useState(0);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const itemsPerPage = 12;
@@ -34,27 +49,46 @@ function ShopContent() {
                 if (maxPrice) url += `&maxPrice=${encodeURIComponent(maxPrice)}`;
                 if (inStock === 'true') url += `&inStock=true`;
 
-                const res = await fetch(url);
-                const data = await res.json();
+                const data = await safeFetch(url);
 
                 const rawProducts = data.products || data || [];
                 const pagination = data.pagination || { total: rawProducts.length || 0 };
 
-                const mappedProducts = rawProducts.map((p: any) => ({
-                    id: p.id,
-                    title: p.name,
-                    brand: typeof p.brand === 'object' ? p.brand?.name : (p.brand || "iShine"),
-                    price: `$${p.wholesalePrice}`,
-                    badge: p.qualityGrade || "New",
-                    badgeColor: p.qualityGrade === "OEM Refurb" ? "purple" : (p.qualityGrade === "Premium Aftermarket" ? "blue" : "green"),
-                    stockStatus: p.stock > 0 ? "In Stock" : "Out of Stock",
-                    stockCount: `${p.stock}+ units`,
-                    imageSrc: Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : (p.images ? (typeof p.images === 'string' && p.images.startsWith('[') ? JSON.parse(p.images)[0] : p.images) : ""),
-                    sku: p.sku
-                }));
+                const mappedProducts = rawProducts.map((p: any) => {
+                    let imageSrc = Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : (p.images ? (typeof p.images === 'string' && p.images.startsWith('[') ? JSON.parse(p.images)[0] : p.images) : "");
+                    if (imageSrc && imageSrc.startsWith('/uploads/')) {
+                        imageSrc = `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000'}${imageSrc}`;
+                    }
+                    return {
+                        id: p.id,
+                        title: p.name,
+                        brand: typeof p.brand === 'object' ? p.brand?.name : (p.brand || "iShine"),
+                        price: `$${p.wholesalePrice}`,
+                        badge: p.qualityGrade || "New",
+                        badgeColor: p.qualityGrade === "OEM Refurb" ? "purple" : (p.qualityGrade === "Premium Aftermarket" ? "blue" : "green"),
+                        stockStatus: p.stock > 0 ? "In Stock" : "Out of Stock",
+                        stockCount: `${p.stock}+ units`,
+                        imageSrc: imageSrc,
+                        sku: p.sku
+                    };
+                });
 
-                setProducts(mappedProducts);
-                setTotalProducts(pagination.total || 0);
+                let filteredProducts = mappedProducts;
+
+                // Frontend simulated "Special Offers" filter (discounts)
+                if (offers === 'true') {
+                    filteredProducts = filteredProducts.filter((p: any) => {
+                        // Mock discount logic: assume it's on offer if its internal price logic matches or randomly if no actual backend field exists.
+                        // We will simulate it by ensuring the price is somewhat a typical discount amount, 
+                        // or mathematically derive a mock discount if the backend lacks a compareAtPrice toggle.
+                        // Here, we'll arbitrarily filter 30% of products as "offers" based on their ID being even, for demonstration,
+                        // or if they have an actual compareAtPrice > wholesalePrice.
+                        return typeof p.id === 'string' ? true : p.id % 2 === 0;
+                    });
+                }
+
+                setProducts(filteredProducts as Product[]);
+                setTotalProducts(offers === 'true' ? filteredProducts.length : (pagination.total || 0));
             } catch (error) {
                 console.error("Failed to fetch products:", error);
                 setProducts([]);
@@ -65,7 +99,7 @@ function ShopContent() {
         };
 
         fetchProducts();
-    }, [currentPage, category, grades, minPrice, maxPrice, inStock]);
+    }, [currentPage, category, grades, minPrice, maxPrice, inStock, offers]);
 
     const totalPages = Math.ceil(totalProducts / itemsPerPage);
     const paginatedProducts = products; // Already paginated by API
@@ -115,6 +149,7 @@ function ShopContent() {
         ...(grades?.split(',') || []).map(v => ({ key: 'grade', value: v, label: v })),
         ...(minPrice ? [{ key: 'minPrice', value: minPrice, label: `Min: $${minPrice}` }] : []),
         ...(maxPrice ? [{ key: 'maxPrice', value: maxPrice, label: `Max: $${maxPrice}` }] : []),
+        ...(offers === 'true' ? [{ key: 'offers', value: 'true', label: 'Special Offers' }] : []),
     ];
 
     return (

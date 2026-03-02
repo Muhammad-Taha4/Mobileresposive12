@@ -29,7 +29,7 @@ export const getCategories = async (_req: Request, res: Response): Promise<void>
         res.json(categories);
     } catch (error) {
         console.error('GetCategories error:', error);
-        res.status(500).json({ message: 'Internal server error' });
+        res.status(500).json([]); // Return empty array for categories tree
     }
 };
 
@@ -56,7 +56,7 @@ export const getCategoryById = async (req: Request, res: Response): Promise<void
         res.json(category);
     } catch (error) {
         console.error('GetCategoryById error:', error);
-        res.status(500).json({ message: 'Internal server error' });
+        res.status(500).json({ message: 'Internal server error', error: true });
     }
 };
 
@@ -69,7 +69,7 @@ export const createCategory = async (req: Request, res: Response): Promise<void>
         res.status(201).json({ message: 'Category created', category });
     } catch (error) {
         console.error('CreateCategory error:', error);
-        res.status(500).json({ message: 'Internal server error' });
+        res.status(500).json({ message: 'Internal server error', error: true });
     }
 };
 
@@ -86,7 +86,7 @@ export const updateCategory = async (req: Request, res: Response): Promise<void>
         res.json({ message: 'Category updated', category });
     } catch (error) {
         console.error('UpdateCategory error:', error);
-        res.status(500).json({ message: 'Internal server error' });
+        res.status(500).json({ message: 'Internal server error', error: true });
     }
 };
 
@@ -103,6 +103,6 @@ export const deleteCategory = async (req: Request, res: Response): Promise<void>
         res.json({ message: 'Category deactivated' });
     } catch (error) {
         console.error('DeleteCategory error:', error);
-        res.status(500).json({ message: 'Internal server error' });
+        res.status(500).json({ message: 'Internal server error', error: true });
     }
 };

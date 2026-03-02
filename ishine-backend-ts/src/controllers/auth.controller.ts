@@ -5,7 +5,7 @@ import { prisma } from '../config/prisma';
 
 export const register = async (req: Request, res: Response): Promise<void> => {
     try {
-        const { email, password, name, businessName, phone, taxId } = req.body;
+        const { email, password, name, businessName, phone, taxId, username, country, state, city, streetAddress, zipCode } = req.body;
 
         const existingUser = await prisma.user.findUnique({ where: { email } });
         if (existingUser) {
@@ -24,6 +24,12 @@ export const register = async (req: Request, res: Response): Promise<void> => {
                 businessName,
                 phone,
                 taxId,
+                username,
+                country,
+                state,
+                city,
+                streetAddress,
+                zipCode,
             },
             select: {
                 id: true,
@@ -55,23 +61,36 @@ export const register = async (req: Request, res: Response): Promise<void> => {
 export const login = async (req: Request, res: Response): Promise<void> => {
     try {
         const { email, password } = req.body;
+        console.log('--- Login Debug ---');
+        console.log('Attempting login for:', email);
 
         const user = await prisma.user.findUnique({ where: { email } });
+
         if (!user) {
+            console.log('User not found in database for email:', email);
             res.status(401).json({ message: 'Invalid email or password.' });
             return;
         }
 
+        console.log('User found:', user.email, 'Role:', user.role, 'Status:', user.status);
+
         if (user.status !== 'active') {
+            console.log('Account deactivated for:', email);
             res.status(403).json({ message: 'Account has been deactivated. Contact support.' });
             return;
         }
 
         const isMatch = await bcrypt.compare(password, user.password);
+        console.log('Password match result:', isMatch);
+
         if (!isMatch) {
+            console.log('Password comparison failed for:', email);
             res.status(401).json({ message: 'Invalid email or password.' });
             return;
         }
+
+        console.log('Login successful for:', email);
+        console.log('-------------------');
 
         const token = jwt.sign(
             { id: user.id, email: user.email, role: user.role },

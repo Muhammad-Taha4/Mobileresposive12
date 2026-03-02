@@ -2,12 +2,18 @@
 import { useState, useEffect } from "react";
 import { useCartStore } from '@/store/useCartStore';
 import toast from 'react-hot-toast';
+import ProductCard from "@/components/product/ProductCard";
 
 export default function ProductDetail({ productId }: { productId?: string }) {
     const [product, setProduct] = useState<any>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [mainImage, setMainImage] = useState("");
     const [activeTab, setActiveTab] = useState<"description" | "specs" | "reviews">("description");
+    const [relatedProducts, setRelatedProducts] = useState<any[]>([]);
+
+    // Image Zoom State
+    const [zoomPos, setZoomPos] = useState({ x: 50, y: 50 });
+    const [isZoomed, setIsZoomed] = useState(false);
 
     // Add to cart state
     const [quantity, setQuantity] = useState(1);
@@ -39,9 +45,11 @@ export default function ProductDetail({ productId }: { productId?: string }) {
                     priceStr: `$${data.wholesalePrice}`,
                     description: data.description || data.shortDescription,
                     sku: data.sku,
-                    badge: data.warranty || "OEM Refurb", // We overloaded warranty to hold condition from seed
+                    badge: data.warranty || "OEM Refurb",
                     badgeColor: (data.warranty === "New" || data.warranty === "Premium Aftermarket") ? "blue" : "purple",
                     stock: data.stock,
+                    categorySlug: data.category?.slug,
+                    brandSlug: data.brand?.slug,
                     images: parseJsonOption(data.images, []),
                     features: parseJsonOption(data.features, []),
                     reviews: parseJsonOption(data.reviews, []),
@@ -49,6 +57,18 @@ export default function ProductDetail({ productId }: { productId?: string }) {
 
                 setProduct(mappedProduct);
                 if (mappedProduct.images.length > 0) setMainImage(mappedProduct.images[0]);
+
+                // Fetch Related Products
+                if (mappedProduct.categorySlug) {
+                    const relatedRes = await fetch(`http://localhost:5000/api/products?category=${mappedProduct.categorySlug}&limit=5`);
+                    if (relatedRes.ok) {
+                        const relatedData = await relatedRes.json();
+                        const filtered = (Array.isArray(relatedData) ? relatedData : (relatedData.products || []))
+                            .filter((p: any) => p.id !== data.id)
+                            .slice(0, 4);
+                        setRelatedProducts(filtered);
+                    }
+                }
             } catch (error) {
                 console.error("Failed to fetch product:", error);
             } finally {
@@ -91,6 +111,13 @@ export default function ProductDetail({ productId }: { productId?: string }) {
         toast.success(`${quantity}x ${product.title} added to cart!`);
     };
 
+    const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+        const { left, top, width, height } = e.currentTarget.getBoundingClientRect();
+        const x = ((e.clientX - left) / width) * 100;
+        const y = ((e.clientY - top) / height) * 100;
+        setZoomPos({ x, y });
+    };
+
     if (isLoading) {
         return <div className="min-h-screen flex items-center justify-center text-slate-500 font-medium">Loading premium product data...</div>;
     }
@@ -120,14 +147,23 @@ export default function ProductDetail({ productId }: { productId?: string }) {
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-10 xl:gap-14">
                 {/* Left Column: Image Gallery */}
                 <div className="xl:col-span-7 flex flex-col gap-4">
-                    {/* Main Image */}
-                    <div className="relative w-full aspect-square md:aspect-[4/3] bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm flex items-center justify-center group p-8">
+                    {/* Main Image with Hover Zoom */}
+                    <div
+                        className="relative w-full aspect-square md:aspect-[4/3] bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm flex items-center justify-center group p-8 cursor-zoom-in"
+                        onMouseMove={handleMouseMove}
+                        onMouseEnter={() => setIsZoomed(true)}
+                        onMouseLeave={() => setIsZoomed(false)}
+                    >
                         {images.length === 0 && <span className="material-symbols-outlined text-6xl text-slate-200">image</span>}
                         {mainImage && (
                             <img
                                 alt={product.title}
-                                className="w-full h-full object-contain transition-transform duration-700 group-hover:scale-105"
+                                className="w-full h-full object-contain transition-transform duration-200 ease-out"
                                 src={mainImage}
+                                style={{
+                                    transform: isZoomed ? 'scale(2)' : 'scale(1)',
+                                    transformOrigin: `${zoomPos.x}% ${zoomPos.y}%`
+                                }}
                                 onError={(e) => { e.currentTarget.src = "/assets/placeholder-image.jpg"; }}
                             />
                         )}
@@ -378,25 +414,75 @@ export default function ProductDetail({ productId }: { productId?: string }) {
                 </div>
             </div>
 
-            {/* Warranty & Guarantee Bottom Ribbon */}
-            <div className="mt-20 border-t border-slate-200 pt-12 pb-8 flex flex-col md:flex-row items-center justify-center gap-8 md:gap-16 text-center opacity-70 hover:opacity-100 transition-opacity">
-                <div className="flex flex-col items-center gap-3">
-                    <span className="material-symbols-outlined text-4xl text-slate-400">verified_user</span>
-                    <div>
-                        <h4 className="font-black text-slate-700 text-sm uppercase tracking-widest">Lifetime Warranty</h4>
-                        <p className="text-xs text-slate-500 mt-1 max-w-[200px]">Strictly covering all manufacturer defects post-installation.</p>
+            {/* Expanded Trust Badges */}
+            <div className="mt-20 border-t border-slate-200 pt-16 pb-12">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-12 text-center opacity-80 hover:opacity-100 transition-opacity max-w-6xl mx-auto px-4">
+
+                    <div className="flex flex-col items-center gap-4">
+                        <div className="size-14 rounded-full bg-slate-100 flex items-center justify-center text-slate-500">
+                            <span className="material-symbols-outlined text-4xl">verified_user</span>
+                        </div>
+                        <div className="space-y-1">
+                            <h4 className="font-black text-slate-800 text-sm uppercase tracking-widest">Lifetime Warranty</h4>
+                            <p className="text-[13px] text-slate-500 font-medium leading-relaxed">Covering all manufacturer defects post-installation.</p>
+                        </div>
                     </div>
-                </div>
-                <div className="hidden md:block w-px h-16 bg-slate-200"></div>
-                <div className="flex flex-col items-center gap-3">
-                    <span className="material-symbols-outlined text-4xl text-slate-400">local_shipping</span>
-                    <div>
-                        <h4 className="font-black text-slate-700 text-sm uppercase tracking-widest">Same-Day Shipping</h4>
-                        <p className="text-xs text-slate-500 mt-1 max-w-[200px]">On all B2B orders processed before 3:00 PM EST.</p>
+
+                    <div className="flex flex-col items-center gap-4">
+                        <div className="size-14 rounded-full bg-slate-100 flex items-center justify-center text-slate-500">
+                            <span className="material-symbols-outlined text-4xl">local_shipping</span>
+                        </div>
+                        <div className="space-y-1">
+                            <h4 className="font-black text-slate-800 text-sm uppercase tracking-widest">Same-Day Shipping</h4>
+                            <p className="text-[13px] text-slate-500 font-medium leading-relaxed">Orders processed before 3 PM EST ship immediately.</p>
+                        </div>
                     </div>
+
+                    <div className="flex flex-col items-center gap-4">
+                        <div className="size-14 rounded-full bg-slate-100 flex items-center justify-center text-slate-500">
+                            <span className="material-symbols-outlined text-4xl">cached</span>
+                        </div>
+                        <div className="space-y-1">
+                            <h4 className="font-black text-slate-800 text-sm uppercase tracking-widest">Hassle-Free Returns</h4>
+                            <p className="text-[13px] text-slate-500 font-medium leading-relaxed">30-day return policy for all unused parts.</p>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-col items-center gap-4">
+                        <div className="size-14 rounded-full bg-slate-100 flex items-center justify-center text-slate-500">
+                            <span className="material-symbols-outlined text-4xl">support_agent</span>
+                        </div>
+                        <div className="space-y-1">
+                            <h4 className="font-black text-slate-800 text-sm uppercase tracking-widest">Wholesale Support</h4>
+                            <p className="text-[13px] text-slate-500 font-medium leading-relaxed">Direct access to your dedicated account manager.</p>
+                        </div>
+                    </div>
+
                 </div>
             </div>
 
+            {/* Recommended Products Section */}
+            {relatedProducts.length > 0 && (
+                <div className="mt-16 mb-10">
+                    <h3 className="text-2xl font-bold text-slate-900 mb-8 border-t border-slate-100 pt-12">Recommended For You</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6 xl:gap-8">
+                        {relatedProducts.map((p: any) => (
+                            <ProductCard
+                                key={p.id}
+                                id={String(p.id)}
+                                title={p.name}
+                                brand={(typeof p.brand === 'object') ? p.brand.name : (p.brand || "iShine")}
+                                price={parseFloat(p.wholesalePrice)}
+                                imageSrc={Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : (typeof p.images === 'string' && p.images.startsWith('[') ? JSON.parse(p.images)[0] : "/assets/placeholder-image.jpg")}
+                                badge={p.warranty === "New" ? "NEW" : (p.isFeatured ? "BEST" : undefined)}
+                                sku={p.sku}
+                                stockStatus={p.stock > 10 ? "In Stock" : (p.stock > 0 ? "Low Stock" : "Out of Stock")}
+                                stockCount={`${p.stock} units`}
+                            />
+                        ))}
+                    </div>
+                </div>
+            )}
         </main>
     );
 }

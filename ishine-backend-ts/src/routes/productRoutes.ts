@@ -11,6 +11,8 @@ import {
 } from '../controllers/product.controller';
 import { authenticate, isAdmin } from '../middlewares/auth';
 
+import { productImagesUpload } from '../controllers/product.controller';
+
 const router = Router();
 
 // Public
@@ -23,8 +25,8 @@ router.get('/:id', getProductById);
 router.post('/:id/reviews', authenticate, addProductReview);
 
 // Admin only
-router.post('/', authenticate, isAdmin, createProduct);
-router.put('/:id', authenticate, isAdmin, updateProduct);
+router.post('/', authenticate, isAdmin, productImagesUpload.array('images', 8), createProduct);
+router.put('/:id', authenticate, isAdmin, productImagesUpload.array('images', 8), updateProduct);
 router.delete('/:id', authenticate, isAdmin, deleteProduct);
 
 export default router;

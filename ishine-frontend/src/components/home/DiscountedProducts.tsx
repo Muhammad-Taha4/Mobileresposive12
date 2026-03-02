@@ -75,10 +75,10 @@ const DiscountedProducts = memo(() => {
         <section className="max-w-[1400px] mx-auto px-4 md:px-10 py-10 mt-10 mb-10">
             <div className="flex justify-between items-center mb-4">
                 <h3 className="text-xl font-bold text-slate-800">Products With Discounts</h3>
-                <Link href="/shop" className="text-sm text-brand font-semibold hover:underline cursor-pointer">View All Offers</Link>
+                <Link href="/shop?offers=true" className="text-sm text-brand font-semibold hover:underline cursor-pointer">View All Offers</Link>
             </div>
 
-            <div className="rounded-sm p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="rounded-sm p-4 grid grid-cols-1 md:grid-cols-3 gap-6">
                 {/* Left Promo Banners */}
                 <div className="space-y-4">
                     <Link href="/shop?category=LCD Screens" className="bg-gradient-to-r from-slate-900 to-brand rounded-md p-6 flex justify-between items-center h-40 text-white relative overflow-hidden group block">
@@ -117,20 +117,20 @@ const DiscountedProducts = memo(() => {
                         ))
                     ) : (
                         products?.slice(0, 2).map((p, i) => (
-                            <Link href={`/shop/${p.id || '1'}`} key={i} className="border border-slate-100 rounded-md p-3 flex gap-4 hover:shadow-lg hover:scale-[1.01] hover:border-brand/30 transition-shadow transition-transform duration-300 group">
-                                <div className="relative w-24 h-24 bg-white shrink-0">
+                            <Link href={`/shop/${p.id || '1'}`} key={i} className="border border-slate-100 rounded-md p-3 flex flex-row gap-4 h-[170px] hover:shadow-lg hover:scale-[1.01] hover:border-brand/30 transition-shadow transition-transform duration-300 group">
+                                <div className="relative w-32 h-full bg-white shrink-0">
                                     <span className="absolute top-0 left-0 bg-brand text-[10px] text-white px-1.5 py-0.5 rounded-md font-bold shadow-sm z-10">25% Off</span>
                                     <Image src={p.img || '/placeholder.png'} alt={p.title} fill className="object-contain mix-blend-multiply" />
                                 </div>
-                                <div className="flex-1 flex flex-col justify-between">
+                                <div className="flex-1 flex flex-col justify-between py-1">
                                     <div>
-                                        <h5 className="text-base font-bold text-slate-800 line-clamp-2">{p.title}</h5>
-                                        <p className="text-xs font-medium text-slate-500 mt-0.5">{p.desc}</p>
+                                        <h5 className="text-sm md:text-base font-bold text-slate-800 line-clamp-2">{p.title}</h5>
+                                        <p className="text-[10px] md:text-xs font-medium text-slate-500 mt-0.5">{p.desc}</p>
                                     </div>
-                                    <div className="flex items-center justify-between mt-2">
+                                    <div className="flex items-center justify-between mt-auto">
                                         <div className="flex flex-col">
-                                            <span className="text-brand font-black text-lg">{p.newPriceStr}</span>
-                                            <span className="text-slate-400 text-xs font-semibold line-through">{p.oldPrice}</span>
+                                            <span className="text-brand font-black text-base md:text-lg">{p.newPriceStr}</span>
+                                            <span className="text-slate-400 text-[10px] md:text-xs font-semibold line-through">{p.oldPrice}</span>
                                         </div>
                                         <div className="flex items-center gap-1">
                                             <input
@@ -169,20 +169,20 @@ const DiscountedProducts = memo(() => {
                         ))
                     ) : (
                         products?.slice(2, 4).map((p, i) => (
-                            <Link href={`/shop/${p.id || '1'}`} key={i} className="border border-slate-100 rounded-md p-3 flex gap-4 hover:shadow-lg hover:scale-[1.01] hover:border-brand/30 transition-shadow transition-transform duration-300 group">
-                                <div className="relative w-24 h-24 bg-white shrink-0">
+                            <Link href={`/shop/${p.id || '1'}`} key={i} className="border border-slate-100 rounded-md p-3 flex flex-row gap-4 h-[170px] hover:shadow-lg hover:scale-[1.01] hover:border-brand/30 transition-shadow transition-transform duration-300 group">
+                                <div className="relative w-32 h-full bg-white shrink-0">
                                     <span className="absolute top-0 left-0 bg-brand text-[10px] text-white px-1.5 py-0.5 rounded-md font-bold shadow-sm z-10">25% Off</span>
                                     <Image src={p.img || '/placeholder.png'} alt={`iShine Wireless ${p.title}`} fill className="object-contain mix-blend-multiply" loading="lazy" />
                                 </div>
-                                <div className="flex-1 flex flex-col justify-between">
+                                <div className="flex-1 flex flex-col justify-between py-1">
                                     <div>
-                                        <h5 className="text-xs font-medium text-slate-800 line-clamp-2">{p.title}</h5>
+                                        <h5 className="text-sm font-bold text-slate-800 line-clamp-2">{p.title}</h5>
                                         <p className="text-[10px] text-slate-400 mt-0.5">{p.desc}</p>
                                     </div>
-                                    <div className="flex items-center justify-between mt-2">
+                                    <div className="flex items-center justify-between mt-auto">
                                         <div className="flex flex-col">
-                                            <span className="text-brand font-bold text-sm">{p.newPriceStr}</span>
-                                            <span className="text-slate-300 text-[10px] line-through">{p.oldPrice}</span>
+                                            <span className="text-brand font-black text-base">{p.newPriceStr}</span>
+                                            <span className="text-slate-400 text-[10px] line-through">{p.oldPrice}</span>
                                         </div>
                                         <div className="flex items-center gap-1">
                                             <input

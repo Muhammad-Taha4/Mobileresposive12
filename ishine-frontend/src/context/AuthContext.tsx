@@ -30,14 +30,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const router = useRouter();
 
     useEffect(() => {
-        const storedToken = localStorage.getItem('token');
-        const storedUser = localStorage.getItem('user');
+        const checkAuth = () => {
+            try {
+                // Read from Cookies first (source of truth for middleware)
+                const cookieToken = document.cookie
+                    .split('; ')
+                    .find(row => row.startsWith('token='))
+                    ?.split('=')[1];
 
-        if (storedToken && storedUser) {
-            setToken(storedToken);
-            setUser(JSON.parse(storedUser));
-        }
-        setIsLoading(false);
+                // Read from localStorage
+                const storedToken = localStorage.getItem('token');
+                const storedUser = localStorage.getItem('user');
+
+                const activeToken = cookieToken || storedToken;
+
+                if (activeToken && storedUser) {
+                    setToken(activeToken);
+                    setUser(JSON.parse(storedUser));
+                }
+            } catch (error) {
+                console.error("Auth initialization failed:", error);
+            } finally {
+                // IMPORTANT: Always set loading to false AFTER trying to initialize
+                setIsLoading(false);
+            }
+        };
+
+        checkAuth();
     }, []);
 
     const login = (userData: User, userToken: string) => {

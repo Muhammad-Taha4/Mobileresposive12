@@ -1,54 +1,87 @@
-import React from 'react';
+"use client";
+
+import React, { useEffect, useState, memo } from 'react';
 import Link from 'next/link';
 
-export default function BrandsMarquee() {
-    const renderGoogle = () => (
-        <span className="flex tracking-widest font-extrabold text-3xl cursor-pointer hover:opacity-80 transition-opacity">
-            <span className="text-[#4285F4]">G</span>
-            <span className="text-[#EA4335]">o</span>
-            <span className="text-[#FBBC05]">o</span>
-            <span className="text-[#4285F4]">g</span>
-            <span className="text-[#34A853]">l</span>
-            <span className="text-[#EA4335]">e</span>
-        </span>
-    );
+const API = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5000';
 
-    const brands = [
-        { name: "Apple", className: "text-black drop-shadow-sm" },
-        { name: "SAMSUNG", className: "text-[#1428A0]" },
-        { name: "Google", custom: renderGoogle() },
-        { name: "motorola", className: "text-slate-700 lowercase" },
-        { name: "ONEPLUS", className: "text-[#F5010C] font-semibold tracking-normal" },
-        { name: "xiaomi", className: "text-[#FF6900] lowercase" },
-        { name: "HUAWEI", className: "text-[#FF0000]" },
-        { name: "NOKIA", className: "text-[#124191]" },
+export default function BrandsMarquee() {
+    const [brands, setBrands] = useState<any[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+
+    useEffect(() => {
+        const fetchBrands = async () => {
+            try {
+                const res = await fetch(`${API}/api/brands`);
+                if (res.ok) {
+                    const data = await res.json();
+                    setBrands(data.filter((b: any) => b.isActive));
+                }
+            } catch (err) {
+                console.error("Brands fetch failed", err);
+            } finally {
+                setIsLoading(false);
+            }
+        };
+        fetchBrands();
+    }, []);
+
+    // Yahan har brand ka original official color set kar diya hai
+    const defaultBrands = [
+        { name: "Google", slug: "google", color: "#4285F4" },   // Google Blue
+        { name: "SAMSUNG", slug: "samsung", color: "#034EA2" }, // Samsung Blue
+        { name: "Apple", slug: "apple", color: "#555555" },     // Apple Gray
+        { name: "motorola", slug: "motorola", color: "#001321" }, // Motorola Navy
+        { name: "ONEPLUS", slug: "oneplus", color: "#F5010C" },  // OnePlus Red
+        { name: "xiaomi", slug: "xiaomi", color: "#FF6700" },   // Xiaomi Orange
+        { name: "HUAWEI", slug: "huawei", color: "#FF0000" },   // Huawei Red
+        { name: "NOKIA", slug: "nokia", color: "#124191" },     // Nokia Blue
     ];
 
-    const BrandItem = ({ brand }: { brand: any }) => {
-        if (brand.custom) {
-            return (
-                <Link href={`/shop?category=${encodeURIComponent(brand.name)}`} className="mx-12 flex items-center">
-                    {brand.custom}
-                </Link>
-            );
-        }
+    const displayBrands = (brands.length > 0) ? brands : (isLoading ? [] : defaultBrands);
+
+    const BrandItem = memo(({ brand }: { brand: any }) => {
+        const [imgError, setImgError] = useState(false);
+
+        const logoSrc = brand.logo
+            ? (brand.logo.startsWith('/') ? `${API}${brand.logo}` : brand.logo)
+            : `/images/brands/${brand.slug?.toLowerCase() || brand.name.toLowerCase()}.svg`;
+
         return (
             <Link
-                href={`/shop?category=${encodeURIComponent(brand.name)}`}
-                className={`mx-12 text-3xl font-extrabold tracking-widest hover:opacity-80 transition-opacity cursor-pointer flex items-center ${brand.className || "text-slate-500"}`}
+                href={`/shop?brand=${encodeURIComponent(brand.slug || brand.name)}`}
+                className="mx-12 px-2 h-14 flex items-center shrink-0 transition-all opacity-100 group"
             >
-                {brand.name}
+                {/* Agar image public folder mein colored wali hai toh wo ayegi */}
+                {!imgError ? (
+                    <img
+                        src={logoSrc}
+                        alt={brand.name}
+                        className="h-10 w-auto object-contain transition-transform group-hover:scale-110"
+                        style={{ filter: 'none' }} // Ensure no filters applied
+                        onError={() => setImgError(true)}
+                    />
+                ) : (
+                    // Fallback: Agar image nahi hai, toh makhsoos brand color wala text
+                    <span
+                        className="text-2xl font-black tracking-tighter uppercase"
+                        style={{ color: brand.color || '#333' }}
+                    >
+                        {brand.name}
+                    </span>
+                )}
             </Link>
         );
-    };
+    });
 
     return (
-        <div className="overflow-hidden w-full bg-white py-8 border-y border-gray-100 flex items-center">
-            <div className="flex items-center w-max animate-marquee hover:[animation-play-state:paused]">
-                {brands.map((brand, i) => (
+        <div className="overflow-hidden w-full bg-white py-12 border-y border-gray-100 flex items-center">
+            <div className="flex items-center w-max animate-marquee">
+                {displayBrands.map((brand, i) => (
                     <BrandItem key={i} brand={brand} />
                 ))}
-                {brands.map((brand, i) => (
+                {/* Clone for Infinite Loop */}
+                {displayBrands.map((brand, i) => (
                     <BrandItem key={`dup-${i}`} brand={brand} />
                 ))}
             </div>

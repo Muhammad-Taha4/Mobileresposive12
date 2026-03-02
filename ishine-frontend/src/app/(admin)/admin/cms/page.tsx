@@ -17,7 +17,7 @@ export default function AdminSettingsPage() {
                     <div className="p-6 space-y-4">
                         <Link href="/admin/content/banners"><CMSItem title="Hero Banners" description="Edit the main scrolling billboard." icon="view_carousel" /></Link>
                         <Link href="/admin/cms/featured"><CMSItem title="Featured Products" description="Select which items appear on the home grid." icon="star" /></Link>
-                        <CMSItem title="Announcement Bar" description="Set global sitewide alerts (coming soon)." icon="campaign" />
+                        <Link href="/admin/cms/announcements"><CMSItem title="Announcement Bar" description="Set global sitewide alerts and scrolling messages." icon="campaign" /></Link>
                     </div>
                 </div>
 

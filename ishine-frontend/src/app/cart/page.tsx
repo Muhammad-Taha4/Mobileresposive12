@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { useCartStore } from '@/store/useCartStore';
+import { useAuth } from '@/context/AuthContext';
+import { useRouter } from 'next/navigation';
 
 export default function CartPage() {
     const cartItems = useCartStore((state) => state.items);
@@ -11,6 +13,9 @@ export default function CartPage() {
     const clearCart = useCartStore((state) => state.clearCart);
     const getTotalPrice = useCartStore((state) => state.getTotalPrice);
     const getTotalItems = useCartStore((state) => state.getTotalItems);
+
+    const { user } = useAuth();
+    const router = useRouter();
 
     const [mounted, setMounted] = useState(false);
 
@@ -205,10 +210,19 @@ export default function CartPage() {
                                 </div>
 
                                 {/* Checkout Button */}
-                                <Link href="/checkout" className="w-full mt-6 bg-[#2ea4d5] hover:bg-[#2389b3] text-white font-bold py-4 px-6 rounded-lg shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 group">
+                                <button
+                                    onClick={() => {
+                                        if (!user) {
+                                            router.push('/signup?redirect=/checkout');
+                                        } else {
+                                            router.push('/checkout');
+                                        }
+                                    }}
+                                    className="w-full mt-6 bg-[#2ea4d5] hover:bg-[#2389b3] text-white font-bold py-4 px-6 rounded-lg shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 group"
+                                >
                                     <span>Proceed to Secure Checkout</span>
                                     <span className="material-symbols-outlined group-hover:translate-x-1 transition-transform">arrow_forward</span>
-                                </Link>
+                                </button>
 
                                 <div className="text-center mt-3">
                                     <p className="text-xs text-slate-400">

@@ -35,7 +35,7 @@ export const bannerUpload = multer({
 
 export const getSettings = async (req: Request, res: Response): Promise<void> => {
     try {
-        const settings = await prisma.siteSettings.findMany();
+        const settings = await prisma.sitesettings.findMany();
         const settingsMap = settings.reduce((acc: any, curr: any) => {
             acc[curr.key] = curr.value;
             return acc;
@@ -49,14 +49,37 @@ export const getSettings = async (req: Request, res: Response): Promise<void> =>
 
 export const updateSettings = async (req: Request, res: Response): Promise<void> => {
     try {
-        const { key, value } = req.body;
-        if (!key) { res.status(400).json({ message: 'Key is required' }); return; }
-        const setting = await prisma.siteSettings.upsert({
-            where: { key },
-            update: { value },
-            create: { key, value },
-        });
-        res.json({ message: 'Setting updated', setting });
+        const body = req.body;
+
+        // Handle single setting update
+        if (body.key && body.value !== undefined) {
+            const setting = await prisma.sitesettings.upsert({
+                where: { key: body.key },
+                update: { value: String(body.value) },
+                create: { key: body.key, value: String(body.value) },
+            });
+            res.json({ message: 'Setting updated', setting });
+            return;
+        }
+
+        // Handle multiple settings update
+        const entries = Object.entries(body);
+        if (entries.length === 0) {
+            res.status(400).json({ message: 'No settings provided' });
+            return;
+        }
+
+        await Promise.all(
+            entries.map(([key, value]) =>
+                prisma.sitesettings.upsert({
+                    where: { key },
+                    update: { value: String(value) },
+                    create: { key, value: String(value) },
+                })
+            )
+        );
+
+        res.json({ message: 'All settings updated successfully' });
     } catch (error) {
         console.error('UpdateSettings ERROR:', error);
         res.status(500).json({ message: 'Internal server error' });
@@ -69,7 +92,7 @@ export const getBanners = async (req: Request, res: Response): Promise<void> => 
     try {
         const { position } = req.query;
         const where: any = {};
-        if (position) where.position = position as string;
+        if (position) where.position = parseInt(position as string);
         const banners = await prisma.banner.findMany({ where, orderBy: { sortOrder: 'asc' } });
         res.json(banners);
     } catch (error) {
@@ -84,12 +107,22 @@ export const createBanner = async (req: Request, res: Response): Promise<void> =
 
         // If a file was uploaded, use its path; otherwise use the image URL from body
         if ((req as any).file) {
-            body.image = `/uploads/banners/${(req as any).file.filename}`;
+            body.imageUrl = `/uploads/banners/${(req as any).file.filename}`;
+        } else if (body.image) {
+            body.imageUrl = body.image;
+            delete body.image;
+        }
+
+        // Map link to linkUrl if provided
+        if (body.link) {
+            body.linkUrl = body.link;
+            delete body.link;
         }
 
         // Parse boolean and number fields from multipart
         if (typeof body.isActive === 'string') body.isActive = body.isActive === 'true';
         if (body.sortOrder) body.sortOrder = parseInt(body.sortOrder);
+        if (body.position) body.position = parseInt(body.position);
 
         const banner = await prisma.banner.create({ data: body });
         res.status(201).json({ message: 'Banner created', banner });
@@ -105,10 +138,20 @@ export const updateBanner = async (req: Request, res: Response): Promise<void> =
         const body: any = { ...req.body };
 
         if ((req as any).file) {
-            body.image = `/uploads/banners/${(req as any).file.filename}`;
+            body.imageUrl = `/uploads/banners/${(req as any).file.filename}`;
+        } else if (body.image) {
+            body.imageUrl = body.image;
+            delete body.image;
         }
+
+        if (body.link) {
+            body.linkUrl = body.link;
+            delete body.link;
+        }
+
         if (typeof body.isActive === 'string') body.isActive = body.isActive === 'true';
         if (body.sortOrder) body.sortOrder = parseInt(body.sortOrder);
+        if (body.position) body.position = parseInt(body.position);
 
         const banner = await prisma.banner.update({ where: { id }, data: body });
         res.json({ message: 'Banner updated', banner });
@@ -151,7 +194,7 @@ export const reorderBanners = async (req: Request, res: Response): Promise<void>
 
 export const getHomepageSections = async (req: Request, res: Response): Promise<void> => {
     try {
-        const sections = await prisma.homepageSection.findMany({ orderBy: { sortOrder: 'asc' } });
+        const sections = await prisma.homepagesection.findMany({ orderBy: { sortOrder: 'asc' } });
         res.json(sections);
     } catch (error) {
         console.error('GetHomepageSections ERROR:', error);
@@ -162,7 +205,7 @@ export const getHomepageSections = async (req: Request, res: Response): Promise<
 export const updateHomepageSection = async (req: Request, res: Response): Promise<void> => {
     try {
         const key = req.params.key as string;
-        const section = await prisma.homepageSection.upsert({
+        const section = await prisma.homepagesection.upsert({
             where: { sectionKey: key },
             update: req.body,
             create: { sectionKey: key, ...req.body },
@@ -211,9 +254,9 @@ export const upsertPage = async (req: Request, res: Response): Promise<void> => 
         const slug = req.params.slug as string;
         const { title, content } = req.body;
 
-        // Use siteSettings as a storage for pages (key = page:slug)
+        // Use sitesettings as a storage for pages (key = page:slug)
         const key = `page:${slug}`;
-        await prisma.siteSettings.upsert({
+        await prisma.sitesettings.upsert({
             where: { key },
             update: { value: JSON.stringify({ title, content, slug, updatedAt: new Date() }) },
             create: { key, value: JSON.stringify({ title, content, slug, updatedAt: new Date() }) },

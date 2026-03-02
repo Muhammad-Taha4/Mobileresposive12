@@ -11,13 +11,16 @@ export default function AccountSidebar() {
     const { user, token, logout } = useAuth();
     const [profile, setProfile] = useState<any>(null);
     const [uploading, setUploading] = useState(false);
+    const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
+
+    const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:5000').replace(/\/$/, '');
 
     useEffect(() => {
         if (!token) return;
         const fetchProfile = async () => {
             try {
-                const res = await fetch('http://localhost:5000/api/user/profile', {
+                const res = await fetch(`${API_URL}/api/user/profile`, {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
                 if (res.ok) {
@@ -39,6 +42,10 @@ export default function AccountSidebar() {
         const file = e.target.files?.[0];
         if (!file || !token) return;
 
+        // Set local preview
+        const objectUrl = URL.createObjectURL(file);
+        setAvatarPreview(objectUrl);
+
         const formData = new FormData();
         formData.append('avatar', file);
         if (profile) {
@@ -50,7 +57,7 @@ export default function AccountSidebar() {
 
         setUploading(true);
         try {
-            const res = await fetch('http://localhost:5000/api/user/profile', {
+            const res = await fetch(`${API_URL}/api/user/profile`, {
                 method: 'PUT',
                 headers: { 'Authorization': `Bearer ${token}` },
                 body: formData
@@ -78,28 +85,47 @@ export default function AccountSidebar() {
     ];
 
     const displayUser = profile || user || {};
+    const initial = (displayUser?.username || displayUser?.firstName || displayUser?.name || 'C').charAt(0).toUpperCase();
+
+    // Construct actual avatar path correctly
+    const backendAvatar = displayUser?.avatar;
+    const finalAvatarUrl = avatarPreview || (backendAvatar ? (backendAvatar.startsWith('http') ? backendAvatar : `${API_URL}${backendAvatar}`) : null);
 
     return (
         <aside className="w-full lg:w-1/4 flex flex-col gap-6 shrink-0">
             {/* User Profile Card */}
             <div className="bg-white rounded-xl p-6 shadow-sm border border-slate-200 flex flex-col items-center text-center">
-                <div
-                    onClick={handleAvatarClick}
-                    className={`w-20 h-20 rounded-full bg-slate-200 mb-4 overflow-hidden ring-4 ring-blue-50 bg-cover bg-center cursor-pointer group relative ${uploading ? 'opacity-50' : ''}`}
-                    style={{ backgroundImage: `url('${displayUser?.avatar ? `http://localhost:5000${displayUser.avatar}` : 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?ixlib=rb-1.2.1&auto=format&fit=facearea&facepad=2&w=256&h=256&q=80'}')` }}
-                >
-                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                        <span className="material-symbols-outlined text-white">photo_camera</span>
-                    </div>
+                <div className="relative group cursor-pointer w-24 h-24 mb-4">
+                    <label htmlFor="avatarUpload" className="cursor-pointer block w-full h-full">
+                        {finalAvatarUrl ? (
+                            <img
+                                src={finalAvatarUrl}
+                                className={`w-full h-full rounded-full object-cover ring-4 ring-blue-50 shadow-md ${uploading ? 'opacity-50' : ''}`}
+                                alt="User Avatar"
+                                onError={() => setAvatarPreview(null)}
+                            />
+                        ) : (
+                            <div className="w-24 h-24 rounded-full bg-[#2ea4d5] text-white flex items-center justify-center text-4xl font-bold shadow-md ring-4 ring-blue-50">
+                                {initial}
+                            </div>
+                        )}
+
+                        <div className="opacity-0 group-hover:opacity-100 transition-opacity absolute inset-0 bg-black/40 rounded-full flex flex-col items-center justify-center text-white text-[10px] font-bold">
+                            <span className="material-symbols-outlined text-xl mb-0.5">photo_camera</span>
+                            <span>EDIT</span>
+                        </div>
+                    </label>
+                    <input
+                        type="file"
+                        id="avatarUpload"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleFileChange}
+                        ref={fileInputRef}
+                    />
                 </div>
-                <input
-                    type="file"
-                    ref={fileInputRef}
-                    onChange={handleFileChange}
-                    className="hidden"
-                    accept="image/*"
-                />
-                <h2 className="text-slate-900 text-lg font-bold">{displayUser?.name || 'Customer'}</h2>
+
+                <h2 className="text-slate-900 text-lg font-bold">{displayUser?.name || displayUser?.username || 'Customer'}</h2>
                 <p className="text-slate-500 text-sm mb-3">{displayUser?.businessName || 'Business Account'}</p>
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 uppercase">
                     {displayUser?.role || 'Customer'}
